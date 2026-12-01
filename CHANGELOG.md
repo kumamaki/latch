@@ -4,6 +4,8 @@ All notable changes to Latch live here.
 
 ## Unreleased
 
+## 0.10.0 — 2026-12-01
+
 ### SwiftUI
 
 - `LatchButton` is a `Button` whose catalog press is its own action, so an
