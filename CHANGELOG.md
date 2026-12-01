@@ -10,8 +10,9 @@ All notable changes to Latch live here.
   adopter writes the action once instead of in both `Button { … }` and
   `.latch(press:)`. The catalog's `enabled` follows the environment's
   `isEnabled`, so `.disabled(_:)` refuses the agent's press as it does the
-  click. `.latch(press:)` stays for controls whose action the adopter
-  doesn't hold.
+  click. A string literal title localizes like `Button`'s.
+  `.latch(press:)` stays for controls whose action the adopter doesn't
+  hold.
 
 ## 0.9.0 — 2026-11-25
 

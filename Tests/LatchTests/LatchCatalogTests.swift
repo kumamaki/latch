@@ -455,23 +455,23 @@ struct LatchCatalogTests {
 
         let content = try #require(fixture.window.contentView)
         var presses = 0
-        func host(disabled: Bool, id: String) {
-            let view = NSHostingView(
-                rootView: LatchButton("Save", id: id, window: name) { presses += 1 }
-                    .disabled(disabled))
+        func host(_ button: some View) {
+            let view = NSHostingView(rootView: button)
             view.frame = NSRect(x: 0, y: 0, width: 80, height: 24)
             content.addSubview(view)
             view.layoutSubtreeIfNeeded()
         }
         let live = "\(name).save"
         let disabled = "\(name).saveDisabled"
-        host(disabled: false, id: live)
-        host(disabled: true, id: disabled)
+        host(LatchButton("Save", id: live, window: name) { presses += 1 })
+        let title: String = "Save"
+        host(LatchButton(title, id: disabled, window: name) { presses += 1 }.disabled(true))
         fixture.window.displayIfNeeded()
 
         try LatchCatalog.press(id: live)
         #expect(presses == 1)
         #expect(try LatchCatalog.find(id: live).title == "Save")
+        #expect(try LatchCatalog.find(id: disabled).title == "Save")
         #expect(try LatchCatalog.find(id: disabled).enabled == false)
         #expect(throws: (any Error).self) { try LatchCatalog.press(id: disabled) }
         #expect(presses == 1)
