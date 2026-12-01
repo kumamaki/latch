@@ -44,7 +44,8 @@ commands follow the window on screen.
 |---|---|---|
 | Window root | `.latchWindow("main")` | `window` |
 | Host / label (dump only) | `.latch("id", role:title:window:)` | `label` |
-| Button | `.latch("id", press: { … })` | `action` |
+| Button | `LatchButton("Save", id: "id") { … }` | `action` |
+| Button-like control you don't build | `.latch("id", press: { … })` | `action` |
 | Field | `.latch("id", text: $binding)` | `text` |
 | Number field | `.latch("id", double: $binding)` | `double` |
 | Switch | `.latch("id", bool: $binding)` | `bool` |
@@ -62,6 +63,12 @@ commands follow the window on screen.
 node. A missing parent stays at the window until it registers. Do not
 parent across windows. `window:` still names the AppKit window.
 
+Prefer `LatchButton` for a SwiftUI `Button`: it runs one action for the
+human's click and the agent's press, and its catalog `enabled` follows
+`.disabled(_:)`, so neither can drift. Keep `.latch(press:)` for a control
+whose action you don't hold, such as a design-system component that owns
+its own `Button`.
+
 `enabled:` is live (`() -> Bool`). Pass `enabled: model.canSave` so
 snapshot reads the current value. Press and set refuse while it is
 false; find still returns the node. Optional `description:` is help
@@ -75,8 +82,8 @@ Bool / enum / int / double / time / weekdays / unsigned wrappers call
 Toggle("Dark mode", isOn: $dark)
     .latch("prefs.appearance.dark", title: "Dark mode", window: "main", bool: $dark)
 
-Button("Save") { save() }
-    .latch("editor.save", title: "Save", window: "main", press: save)
+LatchButton("Save", id: "editor.save", window: "main", action: save)
+    .disabled(!canSave)
 
 TextField("Title", text: $title)
     .latch("editor.title", title: "Title", window: "main", text: $title)

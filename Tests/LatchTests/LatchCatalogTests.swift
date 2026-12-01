@@ -446,6 +446,37 @@ struct LatchCatalogTests {
         #expect(outerCorner.alphaComponent < 0.01)
     }
 
+    @Test("LatchButton's press runs its action; disabled refuses the press")
+    @MainActor
+    func latchButtonPressFollowsButton() throws {
+        let name = uniqueWindowName()
+        let fixture = NamedWindowFixture(name: name)
+        defer { fixture.close() }
+
+        let content = try #require(fixture.window.contentView)
+        var presses = 0
+        func host(disabled: Bool, id: String) {
+            let view = NSHostingView(
+                rootView: LatchButton("Save", id: id, window: name) { presses += 1 }
+                    .disabled(disabled))
+            view.frame = NSRect(x: 0, y: 0, width: 80, height: 24)
+            content.addSubview(view)
+            view.layoutSubtreeIfNeeded()
+        }
+        let live = "\(name).save"
+        let disabled = "\(name).saveDisabled"
+        host(disabled: false, id: live)
+        host(disabled: true, id: disabled)
+        fixture.window.displayIfNeeded()
+
+        try LatchCatalog.press(id: live)
+        #expect(presses == 1)
+        #expect(try LatchCatalog.find(id: live).title == "Save")
+        #expect(try LatchCatalog.find(id: disabled).enabled == false)
+        #expect(throws: (any Error).self) { try LatchCatalog.press(id: disabled) }
+        #expect(presses == 1)
+    }
+
     @Test("screenshot uses the catalog frame when AX has no id")
     @MainActor
     func screenshotCatalogFrame() throws {
