@@ -30,7 +30,7 @@ public struct LatchButton<Label: View>: View {
     @Environment(\.isEnabled) private var isEnabled
 
     public init(
-        _ id: String,
+        id: String,
         role: String = "button",
         title: String? = nil,
         description: String? = nil,
@@ -65,9 +65,10 @@ public struct LatchButton<Label: View>: View {
 }
 
 extension LatchButton where Label == Text {
-    /// A text button; the catalog title is the button's own text.
+    /// A text button whose literal title localizes like `Button`'s; the
+    /// catalog title is the localized string.
     public init(
-        _ title: String,
+        _ titleResource: LocalizedStringResource,
         id: String,
         role: String = "button",
         description: String? = nil,
@@ -76,10 +77,30 @@ extension LatchButton where Label == Text {
         action: @escaping () -> Void
     ) {
         self.init(
-            id, role: role, title: title, description: description, window: window,
+            id: id, role: role, title: String(localized: titleResource),
+            description: description, window: window, parent: parent, action: action
+        ) {
+            Text(titleResource)
+        }
+    }
+
+    /// A text button whose title shows verbatim; the catalog title is the
+    /// same string.
+    public init<S: StringProtocol>(
+        _ title: S,
+        id: String,
+        role: String = "button",
+        description: String? = nil,
+        window: String? = nil,
+        parent: String? = nil,
+        action: @escaping () -> Void
+    ) {
+        let title = String(title)
+        self.init(
+            id: id, role: role, title: title, description: description, window: window,
             parent: parent, action: action
         ) {
-            Text(title)
+            Text(verbatim: title)
         }
     }
 }
