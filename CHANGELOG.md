@@ -4,6 +4,15 @@ All notable changes to Latch live here.
 
 ## Unreleased
 
+### SwiftUI
+
+- `LatchButton` is a `Button` whose catalog press is its own action, so an
+  adopter writes the action once instead of in both `Button { … }` and
+  `.latch(press:)`. The catalog's `enabled` follows the environment's
+  `isEnabled`, so `.disabled(_:)` refuses the agent's press as it does the
+  click. `.latch(press:)` stays for controls whose action the adopter
+  doesn't hold.
+
 ## 0.9.0 — 2026-11-25
 
 ### Kernel

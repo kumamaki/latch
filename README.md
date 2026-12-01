@@ -14,8 +14,7 @@ import Latch
 Toggle("Dark mode", isOn: $dark)
     .latch("prefs.appearance.dark", bool: $dark)
 
-Button("New") { composing = true }
-    .latch("editor.new", press: { composing = true })
+LatchButton("New", id: "editor.new") { composing = true }
 
 NotesRoot()
     .latchWindow("main")
