@@ -4,6 +4,8 @@ All notable changes to Latch live here.
 
 ## Unreleased
 
+## 0.11.0 — 2026-12-02
+
 ### SwiftUI
 
 - A `.latch` control no longer aborts the app when SwiftUI updates it while
