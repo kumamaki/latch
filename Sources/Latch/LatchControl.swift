@@ -24,7 +24,10 @@ public struct LatchControl: ViewModifier {
         @State private var mount = Mount()
 
         private final class Mount {
-            weak var window: NSWindow?
+            // The probe, not its window: SwiftUI can flush the probe's last
+            // update while the window is deallocating, and a weak store to a
+            // deallocating object aborts. The probe is alive whenever it reports.
+            weak var probe: NSView?
             var host: ObjectIdentifier?
             var registeredID: String?
         }
@@ -101,12 +104,12 @@ public struct LatchControl: ViewModifier {
             guard !Latch.isPreviewProcess else { return }
             guard let host else {
                 LatchCatalog.setFrameSource(id: id, token: token, view: nil)
-                mount.window = nil
+                mount.probe = nil
                 mount.host = nil
                 return
             }
             LatchCatalog.setFrameSource(id: id, token: token, view: probe)
-            mount.window = host
+            mount.probe = probe
             let identity = ObjectIdentifier(host)
             guard identity != mount.host else { return }
             mount.host = identity
@@ -118,9 +121,6 @@ public struct LatchControl: ViewModifier {
             if let registeredID = mount.registeredID, registeredID != id {
                 LatchCatalog.unregister(id: registeredID, token: token)
                 mount.registeredID = nil
-            }
-            if let host {
-                mount.window = host
             }
             do {
                 try LatchCatalog.register(
@@ -136,7 +136,7 @@ public struct LatchControl: ViewModifier {
                     kind: kind,
                     choices: choices,
                     token: token,
-                    host: host ?? mount.window,
+                    host: host ?? mount.probe?.window,
                     press: press,
                     set: set
                 )
