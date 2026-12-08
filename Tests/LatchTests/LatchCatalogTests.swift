@@ -178,6 +178,33 @@ struct LatchCatalogTests {
         #expect(dropped == ["token"])
     }
 
+    @Test("drop hands outside text to the drop target and refuses what cannot")
+    @MainActor
+    func dropDeliversTextOrFailsLoud() throws {
+        let token = LatchCatalog.Token()
+        var dropped: [String] = []
+        for id in ["bin.dest", "bin.bare"] {
+            try LatchCatalog.register(id: id, role: "group", token: token)
+        }
+        try LatchCatalog.register(
+            id: "bin.off", role: "group", enabled: { false }, token: token)
+        LatchCatalog.registerDropTarget(id: "bin.dest", token: token) { dropped.append($0) }
+
+        try LatchCatalog.drop(text: "https://example.com/a.zip", to: "bin.dest")
+        #expect(dropped == ["https://example.com/a.zip"])
+
+        #expect(throws: LatchCatalog.Error.actionUnavailable(id: "bin.bare", action: "drop")) {
+            try LatchCatalog.drop(text: "link", to: "bin.bare")
+        }
+        #expect(throws: LatchCatalog.Error.disabled(id: "bin.off")) {
+            try LatchCatalog.drop(text: "link", to: "bin.off")
+        }
+        #expect(throws: LatchCatalog.Error.self) {
+            try LatchCatalog.drop(text: "link", to: "bin.missing")
+        }
+        #expect(dropped == ["https://example.com/a.zip"])
+    }
+
     @Test("parse helpers fail loud on bad values")
     @MainActor
     func parseHelpersFailLoud() throws {

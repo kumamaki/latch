@@ -57,6 +57,7 @@ public protocol LatchOpsProviding: AnyObject, Sendable {
     func axSet(id: String, value: String) async throws
     func axCoverage(window: String?) async throws -> LatchCoverageReply
     func axDrag(from: String, to: String) async throws
+    func axDrop(text: String, to: String) async throws
     func axDismiss(button: String?) async throws
     func mouseClick(id: String, button: String?) async throws
     func mouseClickPoint(window: String, x: Double, y: Double, button: String?)
@@ -95,6 +96,12 @@ extension LatchOpsProviding {
     /// by implementing this verb.
     public func axDrag(from: String, to: String) async throws {
         throw LatchError.actionUnavailable(id: from, action: "drag")
+    }
+
+    /// Older custom ops providers cannot take outside text. Providers opt
+    /// in by implementing this verb.
+    public func axDrop(text: String, to: String) async throws {
+        throw LatchError.actionUnavailable(id: to, action: "drop")
     }
 
     /// Older custom ops providers can keep supporting whole-window captures.
@@ -209,6 +216,14 @@ extension LatchOpsProviding {
         public func axDrag(from: String, to: String) async throws {
             do {
                 try LatchCatalog.drag(from: from, to: to)
+            } catch let error as LatchCatalog.Error {
+                throw LatchError(error)
+            }
+        }
+
+        public func axDrop(text: String, to: String) async throws {
+            do {
+                try LatchCatalog.drop(text: text, to: to)
             } catch let error as LatchCatalog.Error {
                 throw LatchError(error)
             }

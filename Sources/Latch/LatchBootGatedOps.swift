@@ -49,6 +49,10 @@
             try await inner.axDrag(from: from, to: to)
         }
 
+        func axDrop(text: String, to: String) async throws {
+            try await inner.axDrop(text: text, to: to)
+        }
+
         func axDismiss(button: String?) async throws {
             try await inner.axDismiss(button: button)
         }

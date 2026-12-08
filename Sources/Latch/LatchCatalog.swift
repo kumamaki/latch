@@ -464,6 +464,23 @@ public enum LatchCatalog {
         #endif
     }
 
+    /// Hands `text` to the drop handler of `destination`, as if it had
+    /// been dragged in from outside the app. Nothing touches the system
+    /// pointer or the drag pasteboard.
+    public static func drop(text: String, to destination: String) throws {
+        #if DEBUG
+            guard let entry = active(id: destination) else { throw missing(id: destination) }
+            guard entry.enabled() else { throw Error.disabled(id: destination) }
+            guard let dropTarget = dropTargets[destination] else {
+                throw Error.actionUnavailable(id: destination, action: "drop")
+            }
+            try dropTarget.drop(text)
+            notifyChanged()
+        #else
+            throw Error.notFound(id: destination)
+        #endif
+    }
+
     public static func snapshot(window: String? = nil) -> [Node] {
         #if DEBUG
             entries.keys.compactMap { active(id: $0) }

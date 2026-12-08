@@ -179,6 +179,9 @@
             case .axDrag(let from, let to):
                 try await ops.axDrag(from: from, to: to)
                 return .success()
+            case .axDrop(let text, let to):
+                try await ops.axDrop(text: text, to: to)
+                return .success()
             case .axDismiss(let button):
                 try await ops.axDismiss(button: button)
                 return .success()

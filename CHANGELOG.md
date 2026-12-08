@@ -4,6 +4,17 @@ All notable changes to Latch live here.
 
 ## Unreleased
 
+### Kernel
+
+- `axDrop` delivers literal text to a `.latchDropTarget` the way `axDrag`
+  moves an in-app payload, for a drop whose source lives outside the app,
+  such as a link dragged from a browser. It posts no event and needs no
+  pointer or front app; a missing id is a catalog miss, no drop handler is
+  `actionUnavailable`, and a disabled entry is refused.
+  `latch.sh ax drop <to> <text>` and `LatchApp.drop(text:onto:)` expose it.
+  `LatchOpsProviding.axDrop` has a default that refuses, so existing
+  providers compile.
+
 ## 0.11.0 — 2026-12-02
 
 ### SwiftUI

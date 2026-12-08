@@ -285,6 +285,21 @@ struct LatchProtocolTests {
         #expect(to == "bin.dest")
     }
 
+    @Test("decodes axDrop text onto an id")
+    func axDropText() throws {
+        let json = Data(
+            #"""
+            {"token":"abc","command":"axDrop","args":{"text":"https://example.com/a.zip","to":"bin.dest"}}
+            """#.utf8)
+        let request = try decoder.decode(LatchRequest.self, from: json)
+        guard case .axDrop(let text, let to) = request.command else {
+            Issue.record("expected .axDrop, got \(request.command)")
+            return
+        }
+        #expect(text == "https://example.com/a.zip")
+        #expect(to == "bin.dest")
+    }
+
     @Test("decodes mouseDragSession between ids")
     func mouseDragSessionIDs() throws {
         let json = Data(

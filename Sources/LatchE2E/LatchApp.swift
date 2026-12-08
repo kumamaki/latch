@@ -277,6 +277,17 @@ public actor LatchApp {
         }
     }
 
+    /// Delivers `text` to the drop handler of `dest` as if it came from
+    /// outside the app, such as a link dragged from a browser. No source
+    /// id; the pointer stays put and the app can stay in the background.
+    public func drop(text: String, onto dest: String) async throws {
+        try await withDiff(action: "axDrop", id: dest) {
+            _ = try await self.send(
+                "axDrop",
+                args: ["text": .string(text), "to": .string(dest)])
+        }
+    }
+
     /// A real synthesized mouse click at the element's frame center.
     /// Runs the full dispatch path — hit-testing, event monitors — so it
     /// covers behavior `press` cannot: outside-click dismissal, context

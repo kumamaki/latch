@@ -40,6 +40,7 @@ Commands:
   ax press <id> [action]
   ax set <id> <value>
   ax drag <from-id> <to-id>
+  ax drop <to-id> <text>
   ax dismiss [button]
   key <window> <key> [command] [shift] [option] [control]
     key is a letter, a digit, return, tab, space, delete, escape, left, right, up or down
@@ -816,6 +817,10 @@ case "$command" in
             drag)
                 [[ $# -ge 2 ]] || usage
                 query axDrag "$(printf '{"from":%s,"to":%s}' "$(json_escape "$1")" "$(json_escape "$2")")"
+                ;;
+            drop)
+                [[ $# -ge 2 ]] || usage
+                query axDrop "$(printf '{"text":%s,"to":%s}' "$(json_escape "$2")" "$(json_escape "$1")")"
                 ;;
             dismiss)
                 if [[ $# -ge 1 ]]; then
