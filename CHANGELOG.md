@@ -4,6 +4,8 @@ All notable changes to Latch live here.
 
 ## Unreleased
 
+## 0.12.0 — 2026-12-08
+
 ### Kernel
 
 - `axDrop` delivers literal text to a `.latchDropTarget` the way `axDrag`
