@@ -4,6 +4,12 @@ All notable changes to Latch live here.
 
 ## Unreleased
 
+### Packaging
+
+- The same sources as 0.12.0 under a tag that will not move. The `v0.12.0`
+  tag now names a rewritten commit, and SwiftPM refuses it against a
+  `Package.resolved` that recorded the original, so pin 0.12.1 instead.
+
 ## 0.12.0 — 2026-12-08
 
 ### Kernel
