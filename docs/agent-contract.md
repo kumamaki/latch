@@ -25,6 +25,9 @@ other coding agent can run them.
 - Read and search the repo with whatever file tools the host has.
 - Do not click the GUI. Do not photograph the screen. Do not grant
   Accessibility. Do not use System Events.
+- Do not move the user's pointer (`mouse drag-session` /
+  `mouse drag-session-point`) or foreground the app to run it without
+  explicit user permission.
 
 ## Where instructions live
 

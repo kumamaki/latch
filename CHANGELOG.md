@@ -4,6 +4,16 @@ All notable changes to Latch live here.
 
 ## Unreleased
 
+### Kernel
+
+- `mouseDragSession` and `mouseDragSessionPoint` now require
+  `allowIntrusiveMouseTakeover: true` on the wire. Without it, the server
+  refuses the request with `unavailable`. `cli/latch.sh` hides both verbs
+  from `--help` and requires `--allow-intrusive-mouse-takeover`. Use
+  `axDrag` or `mouseDrag` instead, and pass the opt-in only with explicit
+  user permission or inside an isolated VM. `LatchApp.dragSession` and
+  `LatchApp.dragSessionPoint` pass the flag for VM journeys.
+
 ## 0.12.1 — 2026-12-12
 
 ### Packaging
