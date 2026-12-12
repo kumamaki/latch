@@ -369,8 +369,8 @@ VM — no SSH or LAN involved, so CI agents need no Local Network
 permission). From a desk it syncs the checkout to `<vm-host>` first,
 so the journeys can run from any Mac.
 
-`just ship` is USER-only. It stamps, tags `vX.Y.Z`, and creates the
-GitHub Release.
+`just ship` is USER-only. It pushes `main`, waits for green CI, stamps,
+tags `vX.Y.Z`, and creates the GitHub Release.
 
 Status: 0.12. The kernel covers the catalog, the DEBUG socket, the CLI,
 and the skills. See [CHANGELOG.md](CHANGELOG.md).

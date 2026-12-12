@@ -25,8 +25,9 @@ needed — the guest is driven over Tart's virtio share and guest agent,
 never the LAN, so launchd-agent CI cannot be blocked by the Local
 Network prompt macOS never shows agents.
 
-`just ship` is USER-only. It stamps the changelog and SwiftPM pins,
-pushes `main`, tags `vX.Y.Z`, and creates the GitHub Release.
+`just ship` is USER-only. It pushes `main`, waits for green CI, stamps
+the changelog and SwiftPM pins, tags `vX.Y.Z`, and creates the GitHub
+Release.
 
 macOS 15+, Swift 6.
 

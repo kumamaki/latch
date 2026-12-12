@@ -14,6 +14,16 @@ All notable changes to Latch live here.
   user permission or inside an isolated VM. `LatchApp.dragSession` and
   `LatchApp.dragSessionPoint` pass the flag for VM journeys.
 
+### Infrastructure
+
+- `just ship` pushes and waits for CI itself instead of telling you to.
+  One confirmation up front, then it pushes `main` so the run starts,
+  runs `just check` while CI runs, and polls the `check` and `journeys`
+  check runs on HEAD for up to 60 minutes. Stamping, tagging, and the
+  GitHub Release happen only once both are green; a red or timed-out run
+  stops the release before the stamp, and re-running ship resumes the
+  wait.
+
 ## 0.12.1 — 2026-12-12
 
 ### Packaging

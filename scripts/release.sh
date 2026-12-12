@@ -8,12 +8,14 @@
 #   1. Validates preconditions (on main, clean tree, not behind origin).
 #   2. Validates the requested X.Y.Z version (semver-shaped, not already
 #      taken locally or on the remote, strictly newer than the latest v* tag).
-#   3. Runs `just check`.
-#   4. Shows the plan (commits, pin replacements, changelog heading,
+#   3. Shows the plan (commits, pin replacements, changelog heading,
 #      and any unprefixed X.Y.Z twin of the new tag).
-#   5. With --confirm, stamps CHANGELOG + pins, commits, pushes main,
-#      deletes an unprefixed X.Y.Z twin, tags vX.Y.Z, pushes the tag,
-#      and creates a GitHub Release from the stamped changelog section.
+#   4. Dry-run stops here after `just check`. With --confirm, asks once,
+#      then pushes main so CI starts, and runs `just check` while it does.
+#   5. Waits for green 'check' and 'journeys' runs on HEAD, then stamps
+#      CHANGELOG + pins, commits, pushes main, deletes an unprefixed
+#      X.Y.Z twin, tags vX.Y.Z, pushes the tag, and creates a GitHub
+#      Release from the stamped changelog section.
 #
 # Dry-run leaves the tree clean. Confirm reads /dev/tty so agent shells
 # fail closed.
@@ -194,9 +196,10 @@ if [[ "$STATUS_COUNT" -ne 1 ]]; then
 fi
 
 # --- CI gate ---------------------------------------------------------------
-# Ship only what CI already proved: every check run for HEAD on GitHub must
-# have concluded success. An unpushed HEAD has no runs — push, let CI
-# finish, then ship.
+# Ship only what CI proves: the confirm flow pushes main first so the run
+# starts, then waits for green 'check' and 'journeys' on HEAD before
+# stamping. ci_states is the one reader — the plan prints its output for
+# information and the wait loop polls it.
 
 GH_REPO=""
 _repo_url="$(git remote get-url "$REMOTE" 2>/dev/null || true)"
@@ -229,11 +232,6 @@ ci_states() {
 
 HEAD_SHA="$(git rev-parse HEAD)"
 CI_STATES="$(ci_states "$HEAD_SHA")"
-CI_OK=1
-for ci_job in check journeys; do
-  ci_token="$(printf '%s\n' "$CI_STATES" | tr ' ' '\n' | grep "^$ci_job=" || true)"
-  [[ "$ci_token" == "$ci_job=completed/success" ]] || CI_OK=0
-done
 
 NOTES_FILE="$(mktemp)"
 TAG_MSG_FILE="$(mktemp)"
@@ -250,11 +248,6 @@ if [[ "$DO_CONFIRM" -eq 1 ]] && ! command -v gh >/dev/null 2>&1; then
   echo "release.sh: --confirm requires the 'gh' CLI" >&2
   exit 1
 fi
-
-# --- Checks ---------------------------------------------------------------
-
-echo "→ just check"
-just check
 
 # --- Plan -----------------------------------------------------------------
 
@@ -281,7 +274,11 @@ echo "  tag     : $TAG"
 echo "  remote  : $REMOTE"
 echo "  prev tag: ${LAST_TAG:-<none>}"
 echo "  ahead   : $AHEAD commit(s)"
-echo "  ci      : ${CI_STATES:-<no check runs for HEAD>}"
+if [[ "$AHEAD" -gt 0 ]]; then
+  echo "  ci      : <unpushed — no runs yet; ship pushes and polls>"
+else
+  echo "  ci      : ${CI_STATES:-<no check runs for HEAD>}"
+fi
 echo "  status  : Status: $STATUS"
 if [[ "$DELETE_LOCAL_UNPREFIXED" -eq 1 || "$DELETE_REMOTE_UNPREFIXED" -eq 1 ]]; then
   echo "  delete  : $UNPREFIXED_TAG (local=$DELETE_LOCAL_UNPREFIXED remote=$DELETE_REMOTE_UNPREFIXED)"
@@ -303,22 +300,69 @@ sed 's/^/  /' "$NOTES_FILE"
 echo
 
 if [[ "$DO_CONFIRM" -ne 1 ]]; then
+  echo "→ just check"
+  just check
+  echo
   echo "Dry-run only. Tree is clean."
-  echo "Re-run with --confirm (or just ship) to stamp, push, tag, and release."
+  echo "Re-run with --confirm (or just ship) to push, wait for CI, stamp, tag, and release."
   exit 0
 fi
 
-if [[ "$CI_OK" -ne 1 ]]; then
-  echo "release.sh: CI gate — HEAD $HEAD_SHA does not have green 'check' and" >&2
-  echo "  'journeys' runs on GitHub (${CI_STATES:-none}). Push and wait for CI." >&2
-  exit 1
-fi
-
-read -r -p "Stamp, push $REMOTE/main, tag $TAG, and create the GitHub Release? [y/N] " reply </dev/tty
+read -r -p "Push $REMOTE/main, wait for green CI, stamp, tag $TAG, and create the GitHub Release? [y/N] " reply </dev/tty
 case "$reply" in
   y|Y|yes|YES) ;;
   *) echo "release.sh: aborted" >&2; exit 1 ;;
 esac
+
+# --- Push, checks, CI wait -------------------------------------------------
+# Pushing first starts the GitHub run so it overlaps the local checks. Both
+# must pass before the stamp.
+
+if [[ "$AHEAD" -gt 0 ]]; then
+  echo "Pushing to $REMOTE/main..."
+  git push "$REMOTE" main
+fi
+
+echo "→ just check"
+just check
+
+echo "Waiting for green CI on <$HEAD_SHA> (up to 60 minutes)..."
+ci_deadline=$(( $(date +%s) + 3600 ))
+ci_last=""
+while :; do
+  CI_STATES="$(ci_states "$HEAD_SHA")"
+  if [[ "$CI_STATES" != "$ci_last" ]]; then
+    echo "  ci: ${CI_STATES:-<no check runs yet>}"
+    ci_last="$CI_STATES"
+  fi
+
+  ci_failed=""
+  ci_pending=0
+  for ci_job in check journeys; do
+    ci_token="$(printf '%s\n' "$CI_STATES" | tr ' ' '\n' | grep "^$ci_job=" || true)"
+    case "$ci_token" in
+      "$ci_job=completed/success") ;;
+      "$ci_job=completed/"*) ci_failed="$ci_failed${ci_failed:+ }$ci_token" ;;
+      *) ci_pending=1 ;;
+    esac
+  done
+
+  if [[ -n "$ci_failed" ]]; then
+    echo "release.sh: CI gate — $ci_failed on HEAD $HEAD_SHA." >&2
+    echo "  Inspect with 'gh run list'; fix, push, and re-run ship." >&2
+    exit 1
+  fi
+  if [[ "$ci_pending" -eq 0 ]]; then
+    break
+  fi
+  if [[ "$(date +%s)" -ge "$ci_deadline" ]]; then
+    echo "release.sh: CI gate — no green 'check' and 'journeys' after 60 minutes" >&2
+    echo "  on HEAD $HEAD_SHA (last: ${CI_STATES:-none}). Re-run ship to keep waiting." >&2
+    exit 1
+  fi
+  sleep 15
+done
+echo "CI green for <$HEAD_SHA>."
 
 # --- Execute --------------------------------------------------------------
 
@@ -361,10 +405,8 @@ echo "Committing version stamp..."
 git add CHANGELOG.md README.md docs/agent-setup.md
 git commit -m "chore: release $TAG"
 
-if [[ "$AHEAD" -gt 0 || "$(git rev-parse HEAD)" != "$REMOTE_HEAD" ]]; then
-  echo "Pushing to $REMOTE/main..."
-  git push "$REMOTE" main
-fi
+echo "Pushing the stamp to $REMOTE/main..."
+git push "$REMOTE" main
 
 if [[ "$DELETE_LOCAL_UNPREFIXED" -eq 1 ]]; then
   echo "Deleting local tag <$UNPREFIXED_TAG>..."

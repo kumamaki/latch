@@ -57,8 +57,8 @@ no SSH, no LAN — so CI needs only Removable Volumes for `~/.tart` on the
 T7, never Local Network. CI runs `check` and `journeys` as two jobs on
 the mini runner.
 
-`just ship` is USER-only. It pushes `main`, tags `vX.Y.Z`, and creates
-the GitHub Release. Agents never run it.
+`just ship` is USER-only. It pushes `main`, waits for green CI, tags
+`vX.Y.Z`, and creates the GitHub Release. Agents never run it.
 
 ## Socket
 
