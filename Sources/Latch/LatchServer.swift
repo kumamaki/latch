@@ -201,10 +201,15 @@
                 try await ops.mouseDragPoint(
                     window: window, x: x, y: y, toWindow: toWindow, toX: toX, toY: toY)
                 return .success()
-            case .mouseDragSession(let from, let to):
+            case .mouseDragSession(let from, let to, let allowIntrusiveMouseTakeover):
+                try Self.requireIntrusiveMouseTakeover(allowIntrusiveMouseTakeover)
                 try await ops.mouseDragSession(from: from, to: to)
                 return .success()
-            case .mouseDragSessionPoint(let window, let x, let y, let toWindow, let toX, let toY):
+            case .mouseDragSessionPoint(
+                let window, let x, let y, let toWindow, let toX, let toY,
+                let allowIntrusiveMouseTakeover
+            ):
+                try Self.requireIntrusiveMouseTakeover(allowIntrusiveMouseTakeover)
                 try await ops.mouseDragSessionPoint(
                     window: window, x: x, y: y, toWindow: toWindow, toX: toX, toY: toY)
                 return .success()
@@ -213,6 +218,15 @@
                 return .success(.screenshot(path: path, note: LatchScreenshot.captureNote))
             case .render(let id, let options):
                 return .success(.render(try await ops.render(id: id, options: options)))
+            }
+        }
+
+        private static func requireIntrusiveMouseTakeover(_ allowed: Bool) throws {
+            guard allowed else {
+                throw LatchError.opsUnavailable(
+                    reason:
+                        "mouseDragSession moves the user's real cursor and is refused by default. Use axDrag (drag-and-drop) or mouseDrag (DragGesture / mouseDragged) instead — neither touches the pointer. Only run mouseDragSession when proving real NSDraggingSession / .draggable wiring after getting explicit user permission (or inside an isolated VM), by passing allowIntrusiveMouseTakeover: true (--allow-intrusive-mouse-takeover in the CLI)."
+                )
             }
         }
 

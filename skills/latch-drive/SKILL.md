@@ -49,6 +49,7 @@ bash <latch>/cli/latch.sh --app <app> doctor
 - `screencapture` or any screen/window-grab API
 - System Events / out-of-process AX
 - Product IPC as a stand-in for Latch
+- Moving the user's real pointer (`mouse drag-session` / `mouse drag-session-point`) or foregrounding the app to enable it, without explicit user permission
 
 ## Catalog vs AX
 
@@ -62,13 +63,16 @@ bash <latch>/cli/latch.sh --app <app> doctor
 | `ax drag <from-id> <to-id>` | Moves a drag between two catalog ids in-process: the source's `.latchDragSource` payload goes to the destination's `.latchDropTarget`. No pointer, no focus. The default for drag-and-drop. A miss or a missing handler fails loud. |
 | `key <window> <key> [command] [shift] [option] [control]` | A real key down and up in that window's responder chain: shortcuts, `escape`, arrows, `return`. Fails loud on an unknown key name. Text entry is `ax set`. |
 | `mouse drag <from-id> <to-id>` | Mouse drag between two catalog ids. Aims at an inset clear of labeled children. The pointer stays where it is. For `DragGesture` and `mouseDragged`. |
-| `mouse drag-session <from-id> <to-id>` | Escape hatch: only to prove the real `draggable` / `NSDraggingSession` wiring, since it takes the user's pointer. Same aim as `mouse drag`. The pointer tracks the path and returns. The app has to already be in front. Posts the left button for the gesture, without an Accessibility prompt, so a dragging session can follow it. |
+| `mouse drag-session <from-id> <to-id> --allow-intrusive-mouse-takeover` | Escape hatch, hidden from `--help`: only to prove the real `draggable` / `NSDraggingSession` wiring after explicit user permission, since it takes the user's pointer. Never for `DragGesture` / marquee drags — use `mouse drag` or `ax drag` instead. Same aim as `mouse drag`. The pointer tracks the path and returns. The app has to already be in front. Posts the left button for the gesture, without an Accessibility prompt, so a dragging session can follow it. |
 | `ax dump` (no `--labeled`) | In-process AX probe. Not the driver. Named dump includes attached sheets. |
 | `ax dismiss` / `ax dismiss <button>` | Frontmost system dialog in this app. Not a catalog id. |
 
 Window-point forms are `mouse click-point`, `mouse drag-point`, and
 `mouse drag-session-point`. Same rules, aimed at a point in the window
-instead of a catalog id. Wire arguments live in the Latch repo's
+instead of a catalog id. `mouse drag-session` and
+`mouse drag-session-point` are hidden from `--help`, refuse without
+`--allow-intrusive-mouse-takeover`, and may only run after explicit user
+permission. Wire arguments live in the Latch repo's
 `docs/protocol.md`.
 
 Window coordinates: origin at the window's outer top-left (the titlebar
@@ -131,7 +135,6 @@ bash <latch>/cli/latch.sh --app <app> wait ax <id> --enabled
 bash <latch>/cli/latch.sh --app <app> ax press <id>
 bash <latch>/cli/latch.sh --app <app> ax drag <from-id> <to-id>
 bash <latch>/cli/latch.sh --app <app> mouse drag <from-id> <to-id>
-bash <latch>/cli/latch.sh --app <app> mouse drag-session <from-id> <to-id>
 bash <latch>/cli/latch.sh --app <app> ax dismiss
 bash <latch>/cli/latch.sh --app <app> ax dismiss Cancel
 bash <latch>/cli/latch.sh --app <app> screenshot main

@@ -43,10 +43,10 @@ import Foundation
         case mouseDragPoint(
             window: String, x: Double, y: Double,
             toWindow: String?, toX: Double, toY: Double)
-        case mouseDragSession(from: String, to: String)
+        case mouseDragSession(from: String, to: String, allowIntrusiveMouseTakeover: Bool)
         case mouseDragSessionPoint(
             window: String, x: Double, y: Double,
-            toWindow: String?, toX: Double, toY: Double)
+            toWindow: String?, toX: Double, toY: Double, allowIntrusiveMouseTakeover: Bool)
         case screenshot(window: String, options: LatchScreenshotOptions)
         case render(id: String, options: LatchRenderOptions)
 
@@ -115,14 +115,17 @@ import Foundation
                     window: args.window, x: args.x, y: args.y,
                     toWindow: toWindow, toX: args.toX, toY: args.toY)
             case "mouseDragSession":
-                let args = try container.decode(MouseDragArgs.self, forKey: .args)
-                return .mouseDragSession(from: args.from, to: args.to)
+                let args = try container.decode(MouseDragSessionArgs.self, forKey: .args)
+                return .mouseDragSession(
+                    from: args.from, to: args.to,
+                    allowIntrusiveMouseTakeover: args.allowIntrusiveMouseTakeover ?? false)
             case "mouseDragSessionPoint":
-                let args = try container.decode(MouseDragPointArgs.self, forKey: .args)
+                let args = try container.decode(MouseDragSessionPointArgs.self, forKey: .args)
                 let toWindow = args.toWindow.flatMap { $0.isEmpty ? nil : $0 }
                 return .mouseDragSessionPoint(
                     window: args.window, x: args.x, y: args.y,
-                    toWindow: toWindow, toX: args.toX, toY: args.toY)
+                    toWindow: toWindow, toX: args.toX, toY: args.toY,
+                    allowIntrusiveMouseTakeover: args.allowIntrusiveMouseTakeover ?? false)
             case "screenshot":
                 let args = try container.decode(ScreenshotArgs.self, forKey: .args)
                 return .screenshot(window: args.window, options: args.options)
@@ -228,6 +231,22 @@ import Foundation
             let toWindow: String?
             let toX: Double
             let toY: Double
+        }
+
+        private struct MouseDragSessionArgs: Decodable {
+            let from: String
+            let to: String
+            let allowIntrusiveMouseTakeover: Bool?
+        }
+
+        private struct MouseDragSessionPointArgs: Decodable {
+            let window: String
+            let x: Double
+            let y: Double
+            let toWindow: String?
+            let toX: Double
+            let toY: Double
+            let allowIntrusiveMouseTakeover: Bool?
         }
     }
 

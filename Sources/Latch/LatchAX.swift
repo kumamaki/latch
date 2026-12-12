@@ -249,6 +249,12 @@
         /// gesture so `NSDraggingSession` and SwiftUI `draggable` can
         /// follow it. The app has to already be in front; this does not
         /// activate it.
+        ///
+        /// This moves the user's real cursor. The socket refuses it
+        /// unless the request passes `allowIntrusiveMouseTakeover: true`,
+        /// and an agent must not call it — nor foreground the app with
+        /// `open` to satisfy `NSApp.isActive` — without explicit user
+        /// permission or an isolated VM.
         @MainActor
         public static func mouseDragSession(from sourceID: String, to destID: String) throws {
             try performDrag(
@@ -258,6 +264,12 @@
         /// Dragging session between window points. The system pointer
         /// tracks the path and returns when the command finishes, and
         /// the left button is posted for the gesture.
+        ///
+        /// This moves the user's real cursor. The socket refuses it
+        /// unless the request passes `allowIntrusiveMouseTakeover: true`,
+        /// and an agent must not call it — nor foreground the app with
+        /// `open` to satisfy `NSApp.isActive` — without explicit user
+        /// permission or an isolated VM.
         @MainActor
         public static func mouseDragSessionPoint(
             window: String, x: Double, y: Double,

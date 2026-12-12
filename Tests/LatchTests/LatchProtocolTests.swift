@@ -307,12 +307,29 @@ struct LatchProtocolTests {
             {"token":"abc","command":"mouseDragSession","args":{"from":"bin.source","to":"bin.dest"}}
             """#.utf8)
         let request = try decoder.decode(LatchRequest.self, from: json)
-        guard case .mouseDragSession(let from, let to) = request.command else {
+        guard
+            case .mouseDragSession(let from, let to, let allowIntrusiveMouseTakeover) =
+                request.command
+        else {
             Issue.record("expected .mouseDragSession, got \(request.command)")
             return
         }
         #expect(from == "bin.source")
         #expect(to == "bin.dest")
+        #expect(allowIntrusiveMouseTakeover == false)
+
+        let allowedJson = Data(
+            #"""
+            {"token":"abc","command":"mouseDragSession","args":{"from":"bin.source","to":"bin.dest","allowIntrusiveMouseTakeover":true}}
+            """#.utf8)
+        let allowedRequest = try decoder.decode(LatchRequest.self, from: allowedJson)
+        guard
+            case .mouseDragSession(_, _, let explicitAllow) = allowedRequest.command
+        else {
+            Issue.record("expected .mouseDragSession, got \(allowedRequest.command)")
+            return
+        }
+        #expect(explicitAllow == true)
     }
 
     @Test("decodes mouseDragSessionPoint in one window")
@@ -323,7 +340,10 @@ struct LatchProtocolTests {
             """#.utf8)
         let request = try decoder.decode(LatchRequest.self, from: json)
         guard
-            case .mouseDragSessionPoint(let window, let x, let y, let toWindow, let toX, let toY) =
+            case .mouseDragSessionPoint(
+                let window, let x, let y, let toWindow, let toX, let toY,
+                let allowIntrusiveMouseTakeover
+            ) =
                 request.command
         else {
             Issue.record("expected .mouseDragSessionPoint, got \(request.command)")
@@ -335,6 +355,21 @@ struct LatchProtocolTests {
         #expect(toWindow == nil)
         #expect(toX == 80)
         #expect(toY == 40)
+        #expect(allowIntrusiveMouseTakeover == false)
+
+        let allowedJson = Data(
+            #"""
+            {"token":"abc","command":"mouseDragSessionPoint","args":{"window":"main","x":12,"y":40,"toX":80,"toY":40,"allowIntrusiveMouseTakeover":true}}
+            """#.utf8)
+        let allowedRequest = try decoder.decode(LatchRequest.self, from: allowedJson)
+        guard
+            case .mouseDragSessionPoint(_, _, _, _, _, _, let explicitAllow) =
+                allowedRequest.command
+        else {
+            Issue.record("expected .mouseDragSessionPoint, got \(allowedRequest.command)")
+            return
+        }
+        #expect(explicitAllow == true)
     }
 
     @Test("decodes mouseClick without a button")

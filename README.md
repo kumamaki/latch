@@ -142,7 +142,9 @@ itself.
   `mouse drag-session` is the escape hatch for proving the real
   `draggable` wiring: the pointer tracks the drag and returns, the left
   button is posted for the gesture, and the app has to already be in
-  front. `ax dismiss`
+  front. It is hidden from the default `--help` and requires
+  `--allow-intrusive-mouse-takeover` — use it only with explicit user
+  permission or inside an isolated VM. `ax dismiss`
   presses the frontmost system alert in this app (NSAlert, SwiftUI
   `.alert`). Named dump nests that
   sheet under the window so the alert copy is readable.

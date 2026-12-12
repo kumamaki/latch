@@ -330,7 +330,11 @@ public actor LatchApp {
         try await withDiff(action: "mouseDragSession", id: "\(source)->\(dest)") {
             _ = try await self.send(
                 "mouseDragSession",
-                args: ["from": .string(source), "to": .string(dest)])
+                args: [
+                    "from": .string(source),
+                    "to": .string(dest),
+                    "allowIntrusiveMouseTakeover": .bool(true),
+                ])
         }
     }
 
@@ -338,8 +342,10 @@ public actor LatchApp {
         window: String, x: Double, y: Double,
         toWindow: String? = nil, toX: Double, toY: Double
     ) async throws {
-        let args = Self.dragPointArgs(
+        var sessionArgs = Self.dragPointArgs(
             window: window, x: x, y: y, toWindow: toWindow, toX: toX, toY: toY)
+        sessionArgs["allowIntrusiveMouseTakeover"] = .bool(true)
+        let args = sessionArgs
         try await withDiff(action: "mouseDragSessionPoint", id: window) {
             _ = try await self.send("mouseDragSessionPoint", args: args)
         }

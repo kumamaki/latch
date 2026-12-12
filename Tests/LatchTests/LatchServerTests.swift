@@ -230,13 +230,54 @@ struct LatchServerTests {
         let response = try Self.roundTrip(
             socketPath: socketURL.path,
             request:
-                #"{"token":"\#(token)","command":"mouseDragSession","args":{"from":"bin.source","to":"bin.dest"}}"#
+                #"{"token":"\#(token)","command":"mouseDragSession","args":{"from":"bin.source","to":"bin.dest","allowIntrusiveMouseTakeover":true}}"#
         )
         let json = try #require(Self.parse(response))
         #expect(json["ok"] as? Bool == true)
         let drag = try #require(await ops.lastDragSession)
         #expect(drag.from == "bin.source")
         #expect(drag.to == "bin.dest")
+    }
+
+    @Test("mouseDragSession without takeover consent is refused before any drag")
+    func mouseDragSessionRefusedWithoutConsent() async throws {
+        let ops = FakeLatchOps()
+        let (server, socketURL, token) = try await Self.makeServer(ops: ops)
+        defer {
+            Task { await server.stop() }
+            try? FileManager.default.removeItem(at: socketURL)
+        }
+
+        let idsResponse = try Self.roundTrip(
+            socketPath: socketURL.path,
+            request:
+                #"{"token":"\#(token)","command":"mouseDragSession","args":{"from":"bin.source","to":"bin.dest"}}"#
+        )
+        let idsJson = try #require(Self.parse(idsResponse))
+        #expect(idsJson["ok"] as? Bool == false)
+        let idsError = try #require(idsJson["error"] as? [String: Any])
+        #expect(idsError["code"] as? String == "unavailable")
+        let idsMessage = try #require(idsError["message"] as? String)
+        #expect(idsMessage.contains("axDrag"))
+        #expect(idsMessage.contains("mouseDrag"))
+        #expect(idsMessage.contains("allowIntrusiveMouseTakeover"))
+
+        let pointResponse = try Self.roundTrip(
+            socketPath: socketURL.path,
+            request:
+                #"{"token":"\#(token)","command":"mouseDragSessionPoint","args":{"window":"main","x":10,"y":20,"toX":30,"toY":40,"allowIntrusiveMouseTakeover":false}}"#
+        )
+        let pointJson = try #require(Self.parse(pointResponse))
+        #expect(pointJson["ok"] as? Bool == false)
+        let pointError = try #require(pointJson["error"] as? [String: Any])
+        #expect(pointError["code"] as? String == "unavailable")
+        let pointMessage = try #require(pointError["message"] as? String)
+        #expect(pointMessage.contains("axDrag"))
+        #expect(pointMessage.contains("mouseDrag"))
+        #expect(pointMessage.contains("allowIntrusiveMouseTakeover"))
+
+        #expect(await ops.lastDragSession == nil)
+        #expect(await ops.lastDragSessionPoint == nil)
     }
 
     @Test("axDismiss forwards the button title")

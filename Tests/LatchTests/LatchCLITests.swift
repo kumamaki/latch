@@ -17,6 +17,56 @@ struct LatchCLITests {
         #expect(result.stderr.contains("latch [--app slug] <command> [args]"))
         #expect(result.stderr.contains("catalog [window]"))
         #expect(result.stderr.contains("ax dismiss [button]"))
+        #expect(!result.stderr.contains("drag-session"))
+    }
+
+    @Test("mouse drag-session requires --allow-intrusive-mouse-takeover")
+    func dragSessionGate() async throws {
+        let app = uniqueApp()
+        let (server, ops, dataDirectory) = try await startServer(app: app)
+        defer {
+            Task { await server.stop() }
+            try? FileManager.default.removeItem(at: dataDirectory)
+        }
+
+        try withExtendedLifetime(ops) {
+            let refused = try runCLI(
+                arguments: ["--app", app, "mouse", "drag-session", "bin.source", "bin.dest"])
+            #expect(refused.status == 64)
+            #expect(refused.stderr.contains("--allow-intrusive-mouse-takeover"))
+
+            let refusedPoint = try runCLI(
+                arguments: [
+                    "--app", app, "mouse", "drag-session-point", "main", "10", "20", "30", "40",
+                ])
+            #expect(refusedPoint.status == 64)
+            #expect(refusedPoint.stderr.contains("--allow-intrusive-mouse-takeover"))
+        }
+        #expect(await ops.lastDragSession == nil)
+        #expect(await ops.lastDragSessionPoint == nil)
+
+        try withExtendedLifetime(ops) {
+            let allowed = try runCLI(
+                arguments: [
+                    "--app", app, "mouse", "drag-session", "bin.source", "bin.dest",
+                    "--allow-intrusive-mouse-takeover",
+                ])
+            #expect(allowed.status == 0)
+
+            let allowedPoint = try runCLI(
+                arguments: [
+                    "--app", app, "mouse", "drag-session-point",
+                    "--allow-intrusive-mouse-takeover", "main", "10", "20", "30", "40",
+                ])
+            #expect(allowedPoint.status == 0)
+        }
+        let drag = try #require(await ops.lastDragSession)
+        #expect(drag.from == "bin.source")
+        #expect(drag.to == "bin.dest")
+        let point = try #require(await ops.lastDragSessionPoint)
+        #expect(point.window == "main")
+        #expect(point.toX == 30)
+        #expect(point.toY == 40)
     }
 
     @Test("missing slug fails loud")

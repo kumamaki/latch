@@ -49,9 +49,6 @@ Commands:
   mouse drag <from-id> <to-id>
   mouse drag-point <window> <x> <y> <to-x> <to-y>
   mouse drag-point <window> <x> <y> <to-window> <to-x> <to-y>
-  mouse drag-session <from-id> <to-id>
-  mouse drag-session-point <window> <x> <y> <to-x> <to-y>
-  mouse drag-session-point <window> <x> <y> <to-window> <to-x> <to-y>
   catalog [window]
   coverage [window] [--fail-under <percent>]
     lists actionable controls with no catalog id; exits 1 below the threshold
@@ -64,6 +61,42 @@ Commands:
     --sweep steps <scrub-id> across <from>..<to> (2–24 steps) into one contact-sheet PNG
 EOF
     exit 64
+}
+
+intrusive_drag_session() {
+    local verb="$1"
+    shift
+    if [[ $# -eq 0 ]]; then
+        usage
+    fi
+    local allow=0
+    local positional=()
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --allow-intrusive-mouse-takeover)
+                allow=1
+                shift
+                ;;
+            *)
+                positional+=("$1")
+                shift
+                ;;
+        esac
+    done
+    if [[ "$allow" -ne 1 ]]; then
+        echo "error: mouse drag-session moves the user's real cursor and is refused by default. Use 'ax drag' (drag-and-drop) or 'mouse drag' (DragGesture / mouseDragged) instead — neither touches the pointer. Only use 'mouse drag-session' after getting explicit user permission (or inside an isolated VM), with --allow-intrusive-mouse-takeover." >&2
+        exit 64
+    fi
+    if [[ "$verb" == "drag-session" ]]; then
+        [[ "${#positional[@]}" -eq 2 ]] || usage
+        query mouseDragSession "$(printf '{"from":%s,"to":%s,"allowIntrusiveMouseTakeover":true}' "$(json_escape "${positional[0]}")" "$(json_escape "${positional[1]}")")"
+    elif [[ "${#positional[@]}" -eq 6 ]]; then
+        query mouseDragSessionPoint "$(printf '{"window":%s,"x":%s,"y":%s,"toWindow":%s,"toX":%s,"toY":%s,"allowIntrusiveMouseTakeover":true}' "$(json_escape "${positional[0]}")" "$(json_number "${positional[1]}")" "$(json_number "${positional[2]}")" "$(json_escape "${positional[3]}")" "$(json_number "${positional[4]}")" "$(json_number "${positional[5]}")")"
+    elif [[ "${#positional[@]}" -eq 5 ]]; then
+        query mouseDragSessionPoint "$(printf '{"window":%s,"x":%s,"y":%s,"toX":%s,"toY":%s,"allowIntrusiveMouseTakeover":true}' "$(json_escape "${positional[0]}")" "$(json_number "${positional[1]}")" "$(json_number "${positional[2]}")" "$(json_number "${positional[3]}")" "$(json_number "${positional[4]}")")"
+    else
+        usage
+    fi
 }
 
 json_escape() {
@@ -877,17 +910,10 @@ case "$command" in
                 fi
                 ;;
             drag-session)
-                [[ $# -ge 2 ]] || usage
-                query mouseDragSession "$(printf '{"from":%s,"to":%s}' "$(json_escape "$1")" "$(json_escape "$2")")"
+                intrusive_drag_session drag-session "$@"
                 ;;
             drag-session-point)
-                if [[ $# -eq 6 ]]; then
-                    query mouseDragSessionPoint "$(printf '{"window":%s,"x":%s,"y":%s,"toWindow":%s,"toX":%s,"toY":%s}' "$(json_escape "$1")" "$(json_number "$2")" "$(json_number "$3")" "$(json_escape "$4")" "$(json_number "$5")" "$(json_number "$6")")"
-                elif [[ $# -eq 5 ]]; then
-                    query mouseDragSessionPoint "$(printf '{"window":%s,"x":%s,"y":%s,"toX":%s,"toY":%s}' "$(json_escape "$1")" "$(json_number "$2")" "$(json_number "$3")" "$(json_number "$4")" "$(json_number "$5")")"
-                else
-                    usage
-                fi
+                intrusive_drag_session drag-session-point "$@"
                 ;;
             *) usage ;;
         esac
