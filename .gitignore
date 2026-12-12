@@ -7,12 +7,5 @@
 .vscode/
 *.swp
 
-# Beads / Dolt — local machine wiring only.
-.beads/
-.beads.gate.lock
-.dolt/
-*.db
-.beads-credential-key
-
 # LatchE2E journey output (evidence artifacts from dogfood runs).
 .latch-trace/

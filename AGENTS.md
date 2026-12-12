@@ -69,13 +69,4 @@ the mini runner.
 
 ## Issue tracking
 
-Public work uses GitHub Issues and pull requests. Outside contributors
-never need beads.
-
-Maintainers on this machine:
-
-- `bd` is the local tracker for durable work. Create before implementation,
-  claim when starting, close only after verification.
-- Beads is git-ignored (`.beads/`). Never commit it.
-- `bd prime` = beads CLI cheat sheet (SessionStart / local `.beads/PRIME.md`).
-- Never `bd remember`. Durable facts go to AGENTS, skills, and okf.
+Public work uses GitHub Issues and pull requests.

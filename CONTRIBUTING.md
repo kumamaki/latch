@@ -45,7 +45,6 @@ macOS 15+, Swift 6.
 ## Patches
 
 MIT. Open a GitHub issue or a PR against `main`. Match the surrounding
-style. Do not add a second API surface. Do not use beads; that tracker
-is local to maintainers.
+style. Do not add a second API surface.
 
 Security reports: open a GitHub issue. See [SECURITY.md](SECURITY.md).
