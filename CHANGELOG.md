@@ -4,6 +4,8 @@ All notable changes to Latch live here.
 
 ## Unreleased
 
+## 1.0.0 — 2026-12-17
+
 ### Platforms
 
 - iOS 18+ support for the `Latch` library target. On iOS Simulator,

@@ -199,7 +199,7 @@ Latch into a web or GPUI project.
 **Git**:
 
 ```swift
-.package(url: "https://github.com/kumamaki/latch", from: "0.12.1")
+.package(url: "https://github.com/kumamaki/latch", from: "1.0.0")
 // target:
 .product(name: "Latch", package: "Latch")
 ```
