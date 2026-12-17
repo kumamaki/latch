@@ -1,5 +1,10 @@
-import AppKit
 import SwiftUI
+
+#if os(macOS)
+    import AppKit
+#elseif canImport(UIKit)
+    import UIKit
+#endif
 
 /// Registers a catalog entry for the lifetime of this view.
 ///
@@ -27,7 +32,7 @@ public struct LatchControl: ViewModifier {
             // The probe, not its window: SwiftUI can flush the probe's last
             // update while the window is deallocating, and a weak store to a
             // deallocating object aborts. The probe is alive whenever it reports.
-            weak var probe: NSView?
+            weak var probe: LatchPlatformView?
             var host: ObjectIdentifier?
             var registeredID: String?
         }
@@ -100,7 +105,7 @@ public struct LatchControl: ViewModifier {
     }
 
     #if DEBUG
-        private func report(host: NSWindow?, probe: NSView?) {
+        private func report(host: LatchPlatformWindow?, probe: LatchPlatformView?) {
             guard !Latch.isPreviewProcess else { return }
             guard let host else {
                 LatchCatalog.setFrameSource(id: id, token: token, view: nil)
@@ -116,7 +121,7 @@ public struct LatchControl: ViewModifier {
             publish(host: host)
         }
 
-        private func publish(host: NSWindow?) {
+        private func publish(host: LatchPlatformWindow?) {
             guard !Latch.isPreviewProcess else { return }
             if let registeredID = mount.registeredID, registeredID != id {
                 LatchCatalog.unregister(id: registeredID, token: token)
@@ -149,61 +154,119 @@ public struct LatchControl: ViewModifier {
 }
 
 #if DEBUG
-    struct LatchControlProbe: NSViewRepresentable {
-        var onReport: (NSWindow?, NSView?) -> Void
+    @MainActor
+    private struct LatchProbeReporter {
+        private var lastWindow: ObjectIdentifier?
+        private var hasFrameSource = false
 
-        func makeNSView(context: Context) -> ProbeView {
-            let view = ProbeView()
-            view.onReport = onReport
-            return view
-        }
-
-        func updateNSView(_ view: ProbeView, context: Context) {
-            view.onReport = onReport
-            view.report(force: true)
-        }
-
-        final class ProbeView: NSView {
-            var onReport: ((NSWindow?, NSView?) -> Void)?
-            private var lastWindow: ObjectIdentifier?
-            private var hasFrameSource = false
-
-            override func viewDidMoveToWindow() {
-                super.viewDidMoveToWindow()
-                report()
-            }
-
-            override func layout() {
-                super.layout()
-                report()
-            }
-
-            /// A background probe must not eat clicks meant for the
-            /// control it measures.
-            override func hitTest(_ point: NSPoint) -> NSView? {
-                nil
-            }
-
-            func report(force: Bool = false) {
-                guard !Latch.isPreviewProcess else { return }
-                guard let window else {
-                    if lastWindow != nil || hasFrameSource {
-                        lastWindow = nil
-                        hasFrameSource = false
-                        onReport?(nil, nil)
-                    }
-                    return
+        mutating func report(
+            window: LatchPlatformWindow?,
+            view: LatchPlatformView,
+            force: Bool,
+            onReport: ((LatchPlatformWindow?, LatchPlatformView?) -> Void)?
+        ) {
+            guard !Latch.isPreviewProcess else { return }
+            guard let window else {
+                if lastWindow != nil || hasFrameSource {
+                    lastWindow = nil
+                    hasFrameSource = false
+                    onReport?(nil, nil)
                 }
-                let identity = ObjectIdentifier(window)
-                let hasUsableBounds = bounds.width >= 1 && bounds.height >= 1
-                guard force || identity != lastWindow || (hasUsableBounds && !hasFrameSource)
-                else { return }
-                lastWindow = identity
-                if hasUsableBounds { hasFrameSource = true }
-                onReport?(window, self)
+                return
             }
+            let identity = ObjectIdentifier(window)
+            let hasUsableBounds = view.bounds.width >= 1 && view.bounds.height >= 1
+            guard force || identity != lastWindow || (hasUsableBounds && !hasFrameSource)
+            else { return }
+            lastWindow = identity
+            if hasUsableBounds { hasFrameSource = true }
+            onReport?(window, view)
         }
     }
+
+    #if os(macOS)
+        struct LatchControlProbe: NSViewRepresentable {
+            var onReport: (NSWindow?, NSView?) -> Void
+
+            func makeNSView(context: Context) -> ProbeView {
+                let view = ProbeView()
+                view.onReport = onReport
+                return view
+            }
+
+            func updateNSView(_ view: ProbeView, context: Context) {
+                view.onReport = onReport
+                view.report(force: true)
+            }
+
+            final class ProbeView: NSView {
+                var onReport: ((NSWindow?, NSView?) -> Void)?
+                private var reporter = LatchProbeReporter()
+
+                override func viewDidMoveToWindow() {
+                    super.viewDidMoveToWindow()
+                    report()
+                }
+
+                override func layout() {
+                    super.layout()
+                    report()
+                }
+
+                /// A background probe must not eat clicks meant for the
+                /// control it measures.
+                override func hitTest(_ point: NSPoint) -> NSView? {
+                    nil
+                }
+
+                func report(force: Bool = false) {
+                    reporter.report(
+                        window: window, view: self, force: force, onReport: onReport)
+                }
+            }
+        }
+    #elseif canImport(UIKit)
+        struct LatchControlProbe: UIViewRepresentable {
+            var onReport: (UIWindow?, UIView?) -> Void
+
+            func makeUIView(context: Context) -> ProbeView {
+                let view = ProbeView()
+                view.isUserInteractionEnabled = false
+                view.backgroundColor = .clear
+                view.onReport = onReport
+                return view
+            }
+
+            func updateUIView(_ view: ProbeView, context: Context) {
+                view.onReport = onReport
+                view.report(force: true)
+            }
+
+            final class ProbeView: UIView {
+                var onReport: ((UIWindow?, UIView?) -> Void)?
+                private var reporter = LatchProbeReporter()
+
+                override func didMoveToWindow() {
+                    super.didMoveToWindow()
+                    report()
+                }
+
+                override func layoutSubviews() {
+                    super.layoutSubviews()
+                    report()
+                }
+
+                override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+                    nil
+                }
+
+                func report(force: Bool = false) {
+                    reporter.report(
+                        window: window, view: self, force: force, onReport: onReport)
+                }
+            }
+        }
+    #endif
 #endif
 
 extension View {

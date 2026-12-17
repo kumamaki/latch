@@ -16,14 +16,14 @@
             {
                 return URL(fileURLWithPath: override, isDirectory: true)
             }
-            guard let home = FileManager.default.homeDirectoryForCurrentUser as URL? else {
+            guard let home = hostHomeDirectory() else {
                 throw LatchError.homeDirectoryUnavailable
             }
             return
                 home
                 .appendingPathComponent("Library", isDirectory: true)
                 .appendingPathComponent("Application Support", isDirectory: true)
-                .appendingPathComponent("\(app)-dev", isDirectory: true)
+                .appendingPathComponent(folderName(app: app), isDirectory: true)
         }
 
         public static func socket(app: String) throws -> URL {
@@ -35,15 +35,41 @@
         }
 
         public static func screenshotDirectory(app: String) throws -> URL {
-            guard let home = FileManager.default.homeDirectoryForCurrentUser as URL? else {
+            guard let home = hostHomeDirectory() else {
                 throw LatchError.homeDirectoryUnavailable
             }
             return
                 home
                 .appendingPathComponent("Library", isDirectory: true)
                 .appendingPathComponent("Logs", isDirectory: true)
-                .appendingPathComponent("\(app)-dev", isDirectory: true)
+                .appendingPathComponent(folderName(app: app), isDirectory: true)
                 .appendingPathComponent("latch", isDirectory: true)
+        }
+
+        private static func folderName(app: String) -> String {
+            #if os(iOS)
+                "\(app)-ios-dev"
+            #else
+                "\(app)-dev"
+            #endif
+        }
+
+        private static func hostHomeDirectory() -> URL? {
+            #if os(iOS) && targetEnvironment(simulator)
+                guard
+                    let simulatorHostHome = ProcessInfo.processInfo.environment[
+                        "SIMULATOR_HOST_HOME"
+                    ],
+                    !simulatorHostHome.isEmpty
+                else {
+                    return nil
+                }
+                return URL(fileURLWithPath: simulatorHostHome, isDirectory: true)
+            #elseif os(macOS)
+                return FileManager.default.homeDirectoryForCurrentUser as URL?
+            #else
+                return URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+            #endif
         }
     }
 #endif

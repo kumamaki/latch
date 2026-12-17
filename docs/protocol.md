@@ -10,18 +10,25 @@ In-app assistants do not use this file. They call
 ## Paths
 
 ```
-~/Library/Application Support/<app>-dev/latch.sock
-~/Library/Application Support/<app>-dev/latch.token
+~/Library/Application Support/<app>-dev/latch.sock          # macOS
+~/Library/Application Support/<app>-dev/latch.token         # macOS
+~/Library/Application Support/<app>-ios-dev/latch.sock      # iOS Simulator
+~/Library/Application Support/<app>-ios-dev/latch.token     # iOS Simulator
 ```
 
 `<app>` is the slug passed to `Latch.start(app:)`. The CLI
 resolves it from `--app`, then `LATCH_APP`, then a cwd-to-root
-`.latch.json` of `{"app":"<slug>"}`. Token file is `0600`.
-Socket file is `0600`. Parent dir is `0700`.
+`.latch.json` of `{"app":"<slug>"}`. Pass `--ios` to target an iOS
+Simulator process. On iOS Simulator, Latch writes under
+`SIMULATOR_HOST_HOME` and fails if that variable is unset; on a
+physical iOS device, `Latch.start` is a no-op and only the in-process
+catalog runs. Token file is `0600`. Socket file is `0600`. Parent dir
+is `0700`.
 
 `LATCH_DATA_DIR` relocates the socket directory (tests, isolated
 e2e). Token and socket stay `0600` under that path. Screenshots
-still write to `~/Library/Logs/<app>-dev/latch/`.
+still write to `~/Library/Logs/<app>-dev/latch/` on macOS and
+`~/Library/Logs/<app>-ios-dev/latch/` on iOS Simulator.
 
 ## Envelope
 
@@ -86,6 +93,13 @@ non-finite values fail.
 `axPress` and `axSet` refuse when the catalog node is disabled. Find
 and dump still return it. Wire code is `unavailable`; the message names
 the id.
+
+On iOS, catalog verbs (`ping`, `queryBoot`, `queryWindows`,
+`windowShow`, `windowHide`, `axDump` with `labeled: true`, `axFind`,
+`axPress`, `axSet`, `axDrag`, `axDrop`, `screenshot`, `render`) work
+over the Simulator socket. macOS-only probes and input synthesis
+(unlabeled `axDump`, `axCoverage`, `axDismiss`, `keyPress`, `mouseClick*`,
+`mouseDrag*`, `mouseDragSession*`) fail with `unavailable`.
 
 `queryWindows` `visible` is `NSWindow.isVisible`. Miniaturized and
 ordered-out windows are false. `exists` is a matching AppKit window

@@ -9,7 +9,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-impl='Latch\.(LatchServer|UnixSocketServer|LatchAX|LatchScreenshot|LatchRender|LatchToken|LatchPaths|LatchCatalogDump|LatchBootGatedOps|LatchSocketPhase|LatchValueHistory|LatchHistoryReply)(\.| |$)'
+impl='Latch\.(LatchServer|UnixSocketServer|LatchAX|LatchScreenshot|LatchRender|LatchToken|LatchPaths|LatchCatalogDump|LatchBootGatedOps|LatchSocketPhase|LatchValueHistory|LatchHistoryReply|LatchUIWindowRegistry|LatchPNG)(\.| |$)'
 
 impl_count() {
     nm "$@" | xcrun swift-demangle | grep -cE "$impl" || true

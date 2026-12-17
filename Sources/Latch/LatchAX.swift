@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG && os(macOS)
     import AppKit
     import CoreGraphics
     import Foundation
@@ -1790,23 +1790,6 @@
             return raw
         }
         return "window.\(raw)"
-    }
-
-    extension LatchAXFrame {
-        static let zero = Self(x: 0, y: 0, width: 0, height: 0)
-
-        init(_ rect: NSRect) {
-            if rect.isNull || rect.isInfinite {
-                self = .zero
-            } else {
-                self = Self(
-                    x: rect.origin.x,
-                    y: rect.origin.y,
-                    width: rect.size.width,
-                    height: rect.size.height
-                )
-            }
-        }
     }
 
     extension NSApplication {

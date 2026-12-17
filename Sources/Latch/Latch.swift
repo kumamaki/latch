@@ -43,39 +43,45 @@ public enum Latch {
         #if DEBUG
             if isPreviewProcess { return }
             if !history.isEmpty { LatchCatalog.configureHistory(prefixes: history) }
-            switch socketPhase {
-            case .starting, .listening:
+            #if os(iOS) && !targetEnvironment(simulator)
+                // Physical iOS sandboxes cannot share an AF_UNIX socket with the Mac host
+                // and their container paths exceed sun_path's 104-byte limit.
                 return
-            case .idle, .failed:
-                break
-            }
-            socketPhase = .starting
-            let resolved = ops ?? LatchDefaultOps(appName: app)
-            let gated = LatchBootGatedOps(inner: resolved)
-            retainedOps = gated
-            let previous = lifecycleTask
-            lifecycleTask = Task {
-                await previous?.value
-                do {
-                    // The token is written before the server ensures the
-                    // directory, so a first run must create it here.
-                    try UnixSocketServer().ensureDirectory(
-                        at: LatchPaths.directory(app: app))
-                    let tokenURL = try LatchPaths.tokenFile(app: app)
-                    let token = try LatchToken.loadOrGenerate(at: tokenURL)
-                    let socketPath = try LatchPaths.socket(app: app)
-                    let server = LatchServer(
-                        ops: gated, token: token, socketPath: socketPath)
-                    try await server.start()
-                    self.server = server
-                    self.socketPhase = .listening
-                } catch {
-                    self.socketPhase = .failed
-                    if failLoudOnStartFailure {
-                        assertionFailure("Latch failed to start: \(error)")
+            #else
+                switch socketPhase {
+                case .starting, .listening:
+                    return
+                case .idle, .failed:
+                    break
+                }
+                socketPhase = .starting
+                let resolved = ops ?? LatchDefaultOps(appName: app)
+                let gated = LatchBootGatedOps(inner: resolved)
+                retainedOps = gated
+                let previous = lifecycleTask
+                lifecycleTask = Task {
+                    await previous?.value
+                    do {
+                        // The token is written before the server ensures the
+                        // directory, so a first run must create it here.
+                        try UnixSocketServer().ensureDirectory(
+                            at: LatchPaths.directory(app: app))
+                        let tokenURL = try LatchPaths.tokenFile(app: app)
+                        let token = try LatchToken.loadOrGenerate(at: tokenURL)
+                        let socketPath = try LatchPaths.socket(app: app)
+                        let server = LatchServer(
+                            ops: gated, token: token, socketPath: socketPath)
+                        try await server.start()
+                        self.server = server
+                        self.socketPhase = .listening
+                    } catch {
+                        self.socketPhase = .failed
+                        if failLoudOnStartFailure {
+                            assertionFailure("Latch failed to start: \(error)")
+                        }
                     }
                 }
-            }
+            #endif
         #endif
     }
 
@@ -142,7 +148,13 @@ public enum Latch {
     /// stays catalog-only; this is chrome (NSAlert, SwiftUI `.alert`).
     public static func dismiss(button: String? = nil) throws {
         #if DEBUG
-            try LatchAX.dismiss(button: button)
+            #if os(macOS)
+                try LatchAX.dismiss(button: button)
+            #else
+                throw LatchError.opsUnavailable(
+                    reason: "System dialog dismissal is only available on macOS."
+                )
+            #endif
         #else
             throw LatchError.noSystemDialog
         #endif

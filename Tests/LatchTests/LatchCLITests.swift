@@ -14,7 +14,7 @@ struct LatchCLITests {
             environment: ["LATCH_APP": nil]
         )
         #expect(result.status == 64)
-        #expect(result.stderr.contains("latch [--app slug] <command> [args]"))
+        #expect(result.stderr.contains("latch [--app slug] [--ios] <command> [args]"))
         #expect(result.stderr.contains("catalog [window]"))
         #expect(result.stderr.contains("ax dismiss [button]"))
         #expect(!result.stderr.contains("drag-session"))
@@ -129,6 +129,11 @@ struct LatchCLITests {
         #expect(result.stdout.contains("next: token missing"))
         #expect(result.stdout.contains("\(app)-dev/latch.token"))
         #expect(result.stdout.contains("\(app)-dev/latch.sock"))
+
+        let iosResult = try runCLI(arguments: ["--app", app, "--ios", "doctor"])
+        #expect(iosResult.status == 1)
+        #expect(iosResult.stdout.contains("\(app)-ios-dev/latch.token"))
+        #expect(iosResult.stdout.contains("\(app)-ios-dev/latch.sock"))
     }
 
     @Test("ping health, doctor, ids, and wait value use the slug file")

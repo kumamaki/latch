@@ -298,15 +298,19 @@ the spawned process, and `app.isRunning` and
 ```
 
 `<app>` is the slug you pass to `Latch.start(app:)`. The CLI takes
-it from `--app`, `LATCH_APP`, or `.latch.json`. `LATCH_DATA_DIR`
-relocates the socket directory; screenshots still go under
-`~/Library/Logs/<app>-dev/latch/`. The kernel client is
-`cli/latch.sh`. Adopter apps call it through a project wrapper, not
-by pasting that path into every command.
+it from `--app`, `LATCH_APP`, or `.latch.json`. Pass `--ios` to reach
+an iOS Simulator build (`~/Library/Application Support/<app>-ios-dev/latch.sock`
+via `SIMULATOR_HOST_HOME`); macOS and Simulator builds of the same slug
+never collide. `LATCH_DATA_DIR` relocates the socket directory;
+screenshots still go under `~/Library/Logs/<app>-dev/latch/` on macOS
+and `~/Library/Logs/<app>-ios-dev/latch/` on iOS Simulator. The kernel
+client is `cli/latch.sh`. Adopter apps call it through a project
+wrapper, not by pasting that path into every command.
 
 ## Limits
 
-- macOS 15+, Swift 6. `just check` runs on every push to `main`, on one macOS machine. Pull requests are not built; run it locally.
+- macOS 15+, iOS 18+, Swift 6. `just check` runs on every push to `main`, on one macOS machine. Pull requests are not built; run it locally.
+- On iOS Simulator, catalog driving, `screenshot`, and `render` work over the host socket (`--ios`). Unlabeled `ax dump`, `coverage`, `ax dismiss`, `key`, and `mouse *` are macOS-only and fail with `unavailable`. On a physical iOS device, `Latch.start` does not bind a socket; only the in-process catalog runs.
 - You register controls by hand. That is deliberate; the catalog is an
   allow-list, and the agent can only touch what you put on it. `latch.sh
   coverage` lists the controls you have not registered yet.

@@ -1,5 +1,10 @@
-import AppKit
 import Foundation
+
+#if os(macOS)
+    import AppKit
+#elseif canImport(UIKit)
+    import UIKit
+#endif
 
 /// A monochrome matte around a screenshot. Padding is measured in points.
 public struct LatchScreenshotPresentation: Sendable, Equatable {
@@ -182,7 +187,14 @@ extension LatchOpsProviding {
             if labeled {
                 return LatchCatalogDump.tree(window: window, title: appName)
             }
-            return try LatchAX.dump(windowName: window, labeledOnly: false)
+            #if os(macOS)
+                return try LatchAX.dump(windowName: window, labeledOnly: false)
+            #else
+                throw LatchError.opsUnavailable(
+                    reason:
+                        "Unlabeled AX probing is only available on macOS; use ax dump --labeled or catalog."
+                )
+            #endif
         }
 
         public func axFind(id: String) async throws -> LatchAXNode {
@@ -210,7 +222,13 @@ extension LatchOpsProviding {
         }
 
         public func axCoverage(window: String?) async throws -> LatchCoverageReply {
-            try LatchCoverage.report(window: window)
+            #if os(macOS)
+                try LatchCoverage.report(window: window)
+            #else
+                throw LatchError.opsUnavailable(
+                    reason: "AX coverage probing is only available on macOS."
+                )
+            #endif
         }
 
         public func axDrag(from: String, to: String) async throws {
@@ -230,45 +248,94 @@ extension LatchOpsProviding {
         }
 
         public func axDismiss(button: String?) async throws {
-            try LatchAX.dismiss(button: button)
+            #if os(macOS)
+                try LatchAX.dismiss(button: button)
+            #else
+                throw LatchError.opsUnavailable(
+                    reason: "System dialog dismissal is only available on macOS."
+                )
+            #endif
         }
 
         public func mouseClick(id: String, button: String?) async throws {
-            try LatchAX.click(id: id, button: button)
+            #if os(macOS)
+                try LatchAX.click(id: id, button: button)
+            #else
+                throw LatchError.opsUnavailable(
+                    reason: "Pointer click synthesis is only available on macOS; use ax press."
+                )
+            #endif
         }
 
         public func mouseClickPoint(
             window: String, x: Double, y: Double, button: String?
         ) async throws {
-            try LatchAX.clickPoint(window: window, x: x, y: y, button: button)
+            #if os(macOS)
+                try LatchAX.clickPoint(window: window, x: x, y: y, button: button)
+            #else
+                throw LatchError.opsUnavailable(
+                    reason: "Pointer click synthesis is only available on macOS; use ax press."
+                )
+            #endif
         }
 
         public func keyPress(window: String, key: String, modifiers: [String]) async throws {
-            try LatchAX.keyPress(window: window, key: key, modifiers: modifiers)
+            #if os(macOS)
+                try LatchAX.keyPress(window: window, key: key, modifiers: modifiers)
+            #else
+                throw LatchError.opsUnavailable(
+                    reason:
+                        "Keyboard event synthesis is only available on macOS; use ax press or ax set."
+                )
+            #endif
         }
 
         public func mouseDrag(from: String, to: String) async throws {
-            try LatchAX.drag(from: from, to: to)
+            #if os(macOS)
+                try LatchAX.drag(from: from, to: to)
+            #else
+                throw LatchError.opsUnavailable(
+                    reason: "Pointer drag synthesis is only available on macOS; use ax drag."
+                )
+            #endif
         }
 
         public func mouseDragPoint(
             window: String, x: Double, y: Double,
             toWindow: String?, toX: Double, toY: Double
         ) async throws {
-            try LatchAX.dragPoint(
-                window: window, x: x, y: y, toWindow: toWindow, toX: toX, toY: toY)
+            #if os(macOS)
+                try LatchAX.dragPoint(
+                    window: window, x: x, y: y, toWindow: toWindow, toX: toX, toY: toY)
+            #else
+                throw LatchError.opsUnavailable(
+                    reason: "Pointer drag synthesis is only available on macOS; use ax drag."
+                )
+            #endif
         }
 
         public func mouseDragSession(from: String, to: String) async throws {
-            try LatchAX.mouseDragSession(from: from, to: to)
+            #if os(macOS)
+                try LatchAX.mouseDragSession(from: from, to: to)
+            #else
+                throw LatchError.opsUnavailable(
+                    reason: "Pointer drag sessions are only available on macOS."
+                )
+            #endif
         }
 
         public func mouseDragSessionPoint(
             window: String, x: Double, y: Double,
             toWindow: String?, toX: Double, toY: Double
         ) async throws {
-            try LatchAX.mouseDragSessionPoint(
-                window: window, x: x, y: y, toWindow: toWindow, toX: toX, toY: toY)
+            #if os(macOS)
+                try LatchAX.mouseDragSessionPoint(
+                    window: window, x: x, y: y, toWindow: toWindow, toX: toX, toY: toY)
+            #else
+                throw LatchError.opsUnavailable(
+                    reason: "Pointer drag sessions are only available on macOS."
+                )
+            #endif
         }
 
         public func screenshot(window: String) async throws -> String {
@@ -300,86 +367,133 @@ extension LatchOpsProviding {
                 catalogNodes[window, default: 0] += 1
             }
             var rows: [LatchWindowStatus] = []
-            for node in nodes where node.role == "window" {
-                let logical = node.window ?? String(node.id.dropFirst("window.".count))
-                let matches = NSApplication.shared.windows.filter {
-                    LatchAX.windowMatches($0, name: logical)
+            #if os(macOS)
+                for node in nodes where node.role == "window" {
+                    let logical = node.window ?? String(node.id.dropFirst("window.".count))
+                    let matches = NSApplication.shared.windows.filter {
+                        LatchAX.windowMatches($0, name: logical)
+                    }
+                    let count = catalogNodes[logical] ?? 0
+                    if matches.isEmpty {
+                        rows.append(
+                            LatchWindowStatus(
+                                name: logical, visible: false, exists: false, catalogNodes: count)
+                        )
+                        continue
+                    }
+                    for window in matches.sorted(by: { $0.windowNumber < $1.windowNumber }) {
+                        rows.append(
+                            windowStatus(
+                                name: listedName(of: window, among: matches, logical: logical),
+                                window: window,
+                                catalogNodes: count
+                            )
+                        )
+                    }
                 }
-                let count = catalogNodes[logical] ?? 0
-                if matches.isEmpty {
+            #elseif canImport(UIKit)
+                let allWindows = LatchUIWindowRegistry.allWindows()
+                for node in nodes where node.role == "window" {
+                    let logical = node.window ?? String(node.id.dropFirst("window.".count))
+                    let matches = allWindows.filter {
+                        LatchUIWindowRegistry.windowMatches($0, name: logical)
+                    }
+                    let count = catalogNodes[logical] ?? 0
+                    if matches.isEmpty {
+                        rows.append(
+                            LatchWindowStatus(
+                                name: logical, visible: false, exists: false, catalogNodes: count)
+                        )
+                        continue
+                    }
+                    let visible = matches.contains(where: \.latchIsVisible)
                     rows.append(
                         LatchWindowStatus(
-                            name: logical, visible: false, exists: false, catalogNodes: count)
-                    )
-                    continue
-                }
-                for window in matches.sorted(by: { $0.windowNumber < $1.windowNumber }) {
-                    rows.append(
-                        windowStatus(
-                            name: listedName(of: window, among: matches, logical: logical),
-                            window: window,
+                            name: logical,
+                            visible: visible,
+                            exists: true,
                             catalogNodes: count
                         )
                     )
                 }
-            }
+            #endif
             return rows
         }
 
-        /// One instance keeps the short name (`main`). Further instances
-        /// keep the SwiftUI suffix so a drive can target each one.
-        private static func listedName(
-            of window: NSWindow,
-            among matches: [NSWindow],
-            logical: String
-        ) -> String {
-            guard matches.count > 1 else { return logical }
-            guard let instance = LatchAX.instanceName(of: window) else { return logical }
-            let same = matches.filter { LatchAX.instanceName(of: $0) == instance }
-            guard same.count > 1 else { return instance }
-            let earliest = matches.min { $0.windowNumber < $1.windowNumber }
-            if window === earliest { return logical }
-            return "\(logical)-\(window.windowNumber)"
-        }
+        #if os(macOS)
+            /// One instance keeps the short name (`main`). Further instances
+            /// keep the SwiftUI suffix so a drive can target each one.
+            private static func listedName(
+                of window: NSWindow,
+                among matches: [NSWindow],
+                logical: String
+            ) -> String {
+                guard matches.count > 1 else { return logical }
+                guard let instance = LatchAX.instanceName(of: window) else { return logical }
+                let same = matches.filter { LatchAX.instanceName(of: $0) == instance }
+                guard same.count > 1 else { return instance }
+                let earliest = matches.min { $0.windowNumber < $1.windowNumber }
+                if window === earliest { return logical }
+                return "\(logical)-\(window.windowNumber)"
+            }
 
-        /// `visible` is `NSWindow.isVisible`. Miniaturized and ordered-out
-        /// windows are false. `exists` is this AppKit window still in
-        /// `NSApp.windows`. `catalogNodes` counts snapshot rows whose
-        /// `window` matches the logical name, excluding the window chrome row.
-        private static func windowStatus(
-            name: String,
-            window: NSWindow,
-            catalogNodes: Int
-        ) -> LatchWindowStatus {
-            LatchWindowStatus(
-                name: name,
-                visible: window.isVisible,
-                exists: true,
-                catalogNodes: catalogNodes
-            )
-        }
+            /// `visible` is `NSWindow.isVisible`. Miniaturized and ordered-out
+            /// windows are false. `exists` is this AppKit window still in
+            /// `NSApp.windows`. `catalogNodes` counts snapshot rows whose
+            /// `window` matches the logical name, excluding the window chrome row.
+            private static func windowStatus(
+                name: String,
+                window: NSWindow,
+                catalogNodes: Int
+            ) -> LatchWindowStatus {
+                LatchWindowStatus(
+                    name: name,
+                    visible: window.isVisible,
+                    exists: true,
+                    catalogNodes: catalogNodes
+                )
+            }
+        #endif
 
         public static func orderFront(_ name: String) throws {
-            guard let window = LatchAX.preferredWindow(named: name) else {
-                throw LatchError.unknownWindow(name: name)
-            }
-            if window.isMiniaturized {
-                window.deminiaturize(nil)
-            }
-            window.makeKeyAndOrderFront(nil)
-            if !window.isVisible {
-                window.orderFrontRegardless()
-            }
-            guard window.isVisible else {
-                throw LatchError.windowNotVisible(name: name)
-            }
+            #if os(macOS)
+                guard let window = LatchAX.preferredWindow(named: name) else {
+                    throw LatchError.unknownWindow(name: name)
+                }
+                if window.isMiniaturized {
+                    window.deminiaturize(nil)
+                }
+                window.makeKeyAndOrderFront(nil)
+                if !window.isVisible {
+                    window.orderFrontRegardless()
+                }
+                guard window.isVisible else {
+                    throw LatchError.windowNotVisible(name: name)
+                }
+            #elseif canImport(UIKit)
+                guard let window = LatchUIWindowRegistry.preferredWindow(named: name) else {
+                    throw LatchError.unknownWindow(name: name)
+                }
+                window.isHidden = false
+                window.makeKeyAndVisible()
+                guard window.latchIsVisible else {
+                    throw LatchError.windowNotVisible(name: name)
+                }
+            #endif
         }
 
         public static func orderOut(_ name: String) throws {
-            guard let window = LatchAX.preferredWindow(named: name) else {
-                throw LatchError.unknownWindow(name: name)
-            }
-            window.orderOut(nil)
+            #if os(macOS)
+                guard let window = LatchAX.preferredWindow(named: name) else {
+                    throw LatchError.unknownWindow(name: name)
+                }
+                window.orderOut(nil)
+            #elseif canImport(UIKit)
+                guard let window = LatchUIWindowRegistry.preferredWindow(named: name) else {
+                    throw LatchError.unknownWindow(name: name)
+                }
+                window.isHidden = true
+            #endif
         }
     }
 #endif

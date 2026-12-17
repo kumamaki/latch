@@ -233,7 +233,11 @@
         /// Local CoreGraphics read. AppKit animation completions stall
         /// while the main display is asleep.
         private static func displayState() -> LatchDisplayState {
-            CGDisplayIsAsleep(CGMainDisplayID()) != 0 ? .asleep : .awake
+            #if os(macOS)
+                CGDisplayIsAsleep(CGMainDisplayID()) != 0 ? .asleep : .awake
+            #else
+                .awake
+            #endif
         }
 
         private static func code(for error: LatchError) -> LatchErrorCode {

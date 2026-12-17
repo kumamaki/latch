@@ -1,5 +1,8 @@
-import AppKit
 import Foundation
+
+#if os(macOS)
+    import AppKit
+#endif
 
 /// A control the AX probe finds that no catalog id covers.
 public struct LatchCoverageGap: Sendable, Encodable, Equatable {
@@ -34,7 +37,7 @@ public struct LatchCoverageReply: Sendable, Encodable, Equatable {
     }
 }
 
-#if DEBUG
+#if DEBUG && os(macOS)
     /// The registration gap: what the AX probe sees minus what the catalog
     /// registers. Reports only; press, set, and find still never fall
     /// through to AX.

@@ -1,9 +1,15 @@
-import AppKit
 import Foundation
 import SwiftUI
 
+#if os(macOS)
+    import AppKit
+#elseif canImport(UIKit)
+    import UIKit
+#endif
+
 #if DEBUG
     import CoreText
+    import QuartzCore
 #endif
 
 extension EnvironmentValues {
@@ -144,7 +150,7 @@ public struct LatchRenderable<Content: View>: View {
     }
 
     #if DEBUG
-        private func report(host: NSWindow?, probe: NSView?) {
+        private func report(host: LatchPlatformWindow?, probe: LatchPlatformView?) {
             guard !Latch.isPreviewProcess else { return }
             guard let host else {
                 LatchCatalog.setFrameSource(id: id, token: token, view: nil)
@@ -160,7 +166,7 @@ public struct LatchRenderable<Content: View>: View {
             publish(host: host)
         }
 
-        private func publish(host: NSWindow?) {
+        private func publish(host: LatchPlatformWindow?) {
             guard !Latch.isPreviewProcess else { return }
             if let registeredID = state.registeredID, registeredID != id {
                 LatchCatalog.unregisterRenderSource(id: registeredID, token: token)
@@ -286,7 +292,7 @@ extension View {
         var builder: (@MainActor () -> AnyView)?
         var environment: EnvironmentValues?
         var measuredSize: CGSize = .zero
-        weak var window: NSWindow?
+        weak var window: LatchPlatformWindow?
         var host: ObjectIdentifier?
         var registeredID: String?
 
@@ -310,12 +316,21 @@ extension View {
     /// catalog entry, including Metal `.layerEffect` / `.colorEffect` /
     /// `.distortionEffect` shaders.
     public enum LatchRender {
-        public static let renderNote =
-            "Rendered offscreen with SwiftUI ImageRenderer (includes Metal "
-            + "layerEffect/colorEffect/distortionEffect shaders). AppKit-backed "
-            + "views (NSTextField, NSScrollView, custom NSViewRepresentable) "
-            + "render blank or as placeholders; use screenshot for whole-window "
-            + "AppKit chrome."
+        #if os(macOS)
+            public static let renderNote =
+                "Rendered offscreen with SwiftUI ImageRenderer (includes Metal "
+                + "layerEffect/colorEffect/distortionEffect shaders). AppKit-backed "
+                + "views (NSTextField, NSScrollView, custom NSViewRepresentable) "
+                + "render blank or as placeholders; use screenshot for whole-window "
+                + "AppKit chrome."
+        #else
+            public static let renderNote =
+                "Rendered offscreen with SwiftUI ImageRenderer (includes Metal "
+                + "layerEffect/colorEffect/distortionEffect shaders). UIKit-backed "
+                + "views (UITextField, UIScrollView, custom UIViewRepresentable) "
+                + "render blank or as placeholders; use screenshot for whole-window "
+                + "UIKit chrome."
+        #endif
 
         private struct SweepFrame {
             let label: String
@@ -454,7 +469,7 @@ extension View {
             source: LatchCatalog.RenderSource
         ) -> Double {
             if let requested { return requested }
-            if let backing = source.window()?.backingScaleFactor, backing > 0 {
+            if let backing = source.window()?.latchBackingScale, backing > 0 {
                 return Double(backing)
             }
             if let displayScale = source.environment()?.displayScale, displayScale > 0 {
@@ -571,8 +586,10 @@ extension View {
             context.fill(canvas)
 
             let fontSize = max(10, 12 * scale)
-            let font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .medium)
-            let labelColor = NSColor(white: 0.92, alpha: 1)
+            let font =
+                CTFontCreateUIFontForLanguage(.userFixedPitch, fontSize, nil)
+                ?? CTFontCreateWithName("Menlo-Regular" as CFString, fontSize, nil)
+            let labelColor = CGColor(gray: 0.92, alpha: 1)
 
             for (index, frame) in frames.enumerated() {
                 let row = index / columns
@@ -597,8 +614,8 @@ extension View {
                 context.draw(frame.image, in: imageRect)
 
                 let attributes: [NSAttributedString.Key: Any] = [
-                    .font: font,
-                    .foregroundColor: labelColor,
+                    NSAttributedString.Key(kCTFontAttributeName as String): font,
+                    NSAttributedString.Key(kCTForegroundColorAttributeName as String): labelColor,
                 ]
                 let line = CTLineCreateWithAttributedString(
                     NSAttributedString(string: frame.label, attributes: attributes))

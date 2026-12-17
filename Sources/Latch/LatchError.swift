@@ -33,7 +33,11 @@ public enum LatchError: Error, Sendable, CustomStringConvertible {
     public var description: String {
         switch self {
         case .homeDirectoryUnavailable:
-            return "Could not resolve $HOME for the current user."
+            #if os(iOS) && targetEnvironment(simulator)
+                return "Could not resolve SIMULATOR_HOST_HOME for the iOS Simulator."
+            #else
+                return "Could not resolve $HOME for the current user."
+            #endif
         case .socketPathTooLong(let path, let limit):
             return "Socket path \(path) exceeds sun_path limit (\(limit) bytes)."
         case .directoryCreate(let path, let underlying):

@@ -1,6 +1,11 @@
-import AppKit
 import Foundation
 import SwiftUI
+
+#if os(macOS)
+    import AppKit
+#elseif canImport(UIKit)
+    import UIKit
+#endif
 
 /// Scene catalog. `.latch` registers here in every build. The DEBUG
 /// socket reads the same table; it does not own it.
@@ -167,25 +172,27 @@ public enum LatchCatalog {
         }
 
         private final class FrameSource {
-            weak var view: NSView?
+            weak var view: LatchPlatformView?
 
-            init(view: NSView) {
+            init(view: LatchPlatformView) {
                 self.view = view
             }
         }
 
         enum ScreenshotFrame {
-            case visible(NSRect)
+            case visible(CGRect)
             case clipped
             case otherWindow
             case needsAccessibility
         }
 
-        enum ClickTarget {
-            case visible(window: NSWindow, screenRect: CGRect)
-            case clipped
-            case unavailable
-        }
+        #if os(macOS)
+            enum ClickTarget {
+                case visible(window: NSWindow, screenRect: CGRect)
+                case clipped
+                case unavailable
+            }
+        #endif
 
         /// Owners of one catalog id. A second window of the same scene
         /// registers beside the one already on screen; reads follow the
@@ -227,7 +234,7 @@ public enum LatchCatalog {
             let makeView: @MainActor () -> AnyView
             let environment: @MainActor () -> EnvironmentValues?
             let measuredSize: @MainActor () -> CGSize
-            let window: @MainActor () -> NSWindow?
+            let window: @MainActor () -> LatchPlatformWindow?
         }
 
         private static var dragSources: [String: DragSource] = [:]
@@ -310,7 +317,7 @@ public enum LatchCatalog {
         kind: Kind? = nil,
         choices: [String]? = nil,
         token: Token,
-        host: NSWindow? = nil,
+        host: LatchPlatformWindow? = nil,
         press: ((String?) throws -> Void)? = nil,
         set: ((String) throws -> Void)? = nil
     ) throws {
@@ -431,7 +438,8 @@ public enum LatchCatalog {
             {
                 return windowMatch
             }
-            if let visibleMatch = group.values.first(where: { $0.window()?.isVisible == true }) {
+            if let visibleMatch = group.values.first(where: { $0.window()?.latchIsVisible == true })
+            {
                 return visibleMatch
             }
             guard let first = group.values.first else {
@@ -534,7 +542,10 @@ public enum LatchCatalog {
             return Int(elapsed.seconds) * 1000 + Int(elapsed.attoseconds / 1_000_000_000_000_000)
         }
 
-        static func screenshotFrame(id: String, in window: NSWindow) -> ScreenshotFrame {
+        static func screenshotFrame(
+            id: String,
+            in window: LatchPlatformWindow
+        ) -> ScreenshotFrame {
             guard let group = entries[id] else { return .needsAccessibility }
             let windowID = ObjectIdentifier(window)
             let matches = group.values.filter { $0.host == windowID }
@@ -548,34 +559,66 @@ public enum LatchCatalog {
             else {
                 return .needsAccessibility
             }
-            let visible = view.visibleRect.intersection(view.bounds)
-            guard visible.width >= 1, visible.height >= 1 else { return .clipped }
-            return .visible(window.convertToScreen(view.convert(visible, to: nil)))
+            #if os(macOS)
+                let visible = view.visibleRect.intersection(view.bounds)
+                guard visible.width >= 1, visible.height >= 1 else { return .clipped }
+                return .visible(window.convertToScreen(view.convert(visible, to: nil)))
+            #elseif canImport(UIKit)
+                guard let visible = visibleRectInWindow(of: view, in: window),
+                    visible.width >= 1, visible.height >= 1
+                else {
+                    return .clipped
+                }
+                return .visible(visible)
+            #endif
         }
 
-        /// Live frame of the winning `.latch` view's probe, in whichever
-        /// window hosts it — panels included. `mouseClick` aims here
-        /// first because rows inside a floating panel never reach the AX
-        /// walk. `.unavailable` sends the id down the accessibility path
-        /// (`Binding` registrations, a probe with no window); `.clipped`
-        /// means a probe exists but nothing visible remains, or its window
-        /// is ordered out, which must fail rather than click a stale AX
-        /// element.
-        static func clickTarget(id: String) -> ClickTarget {
-            guard let entry = active(id: id),
-                let view = frameSources[id]?[entry.token]?.view,
-                let window = view.window
-            else { return .unavailable }
-            let visible = view.visibleRect.intersection(view.bounds)
-            guard window.isVisible, visible.width >= 1, visible.height >= 1 else {
-                return .clipped
+        #if os(macOS)
+            /// Live frame of the winning `.latch` view's probe, in whichever
+            /// window hosts it — panels included. `mouseClick` aims here
+            /// first because rows inside a floating panel never reach the AX
+            /// walk. `.unavailable` sends the id down the accessibility path
+            /// (`Binding` registrations, a probe with no window); `.clipped`
+            /// means a probe exists but nothing visible remains, or its window
+            /// is ordered out, which must fail rather than click a stale AX
+            /// element.
+            static func clickTarget(id: String) -> ClickTarget {
+                guard let entry = active(id: id),
+                    let view = frameSources[id]?[entry.token]?.view,
+                    let window = view.window
+                else { return .unavailable }
+                let visible = view.visibleRect.intersection(view.bounds)
+                guard window.isVisible, visible.width >= 1, visible.height >= 1 else {
+                    return .clipped
+                }
+                return .visible(
+                    window: window,
+                    screenRect: window.convertToScreen(view.convert(visible, to: nil)))
             }
-            return .visible(
-                window: window,
-                screenRect: window.convertToScreen(view.convert(visible, to: nil)))
-        }
+        #elseif canImport(UIKit)
+            private static func visibleRectInWindow(
+                of view: UIView,
+                in window: UIWindow
+            ) -> CGRect? {
+                var visible = view.convert(view.bounds, to: window).intersection(window.bounds)
+                guard !visible.isNull else { return nil }
+                var current: UIView? = view
+                while let node = current {
+                    if node.isHidden || node.alpha <= 0.01 { return nil }
+                    if node.clipsToBounds {
+                        visible = visible.intersection(node.convert(node.bounds, to: window))
+                        if visible.isNull || visible.width < 1 || visible.height < 1 {
+                            return nil
+                        }
+                    }
+                    if node === window { break }
+                    current = node.superview
+                }
+                return visible
+            }
+        #endif
 
-        static func setFrameSource(id: String, token: Token, view: NSView?) {
+        static func setFrameSource(id: String, token: Token, view: LatchPlatformView?) {
             let owner = ObjectIdentifier(token)
             guard let view, view.bounds.width >= 1, view.bounds.height >= 1 else {
                 removeFrameSource(id: id, owner: owner)
@@ -609,22 +652,26 @@ public enum LatchCatalog {
         private static func loses(_ lhs: Entry, to rhs: Entry) -> Bool {
             let left = hostWindow(of: lhs)
             let right = hostWindow(of: rhs)
-            switch (left?.isVisible == true, right?.isVisible == true) {
+            switch (left?.latchIsVisible == true, right?.latchIsVisible == true) {
             case (false, true):
                 return true
             case (true, false):
                 return false
             default:
-                let leftNumber = left?.windowNumber ?? Int.max
-                let rightNumber = right?.windowNumber ?? Int.max
-                if leftNumber != rightNumber { return leftNumber > rightNumber }
+                let leftOrder = left?.latchSortOrder ?? Int.max
+                let rightOrder = right?.latchSortOrder ?? Int.max
+                if leftOrder != rightOrder { return leftOrder > rightOrder }
                 return lhs.generation < rhs.generation
             }
         }
 
-        private static func hostWindow(of entry: Entry) -> NSWindow? {
+        private static func hostWindow(of entry: Entry) -> LatchPlatformWindow? {
             guard let host = entry.host else { return nil }
-            return NSApplication.shared.windows.first { ObjectIdentifier($0) == host }
+            #if os(macOS)
+                return NSApplication.shared.windows.first { ObjectIdentifier($0) == host }
+            #elseif canImport(UIKit)
+                return LatchUIWindowRegistry.allWindows().first { ObjectIdentifier($0) == host }
+            #endif
         }
 
         private static func eachEntry() -> [Entry] {
@@ -734,24 +781,34 @@ public enum LatchCatalog {
     /// steal `window.main` out from under it.
     public static func syncWindows() {
         #if DEBUG
-            let app = NSApplication.shared
             let token = windowSyncToken
             let owner = ObjectIdentifier(token)
-            let liveIDs = Set(app.windows.compactMap(windowCatalogID))
+            #if os(macOS)
+                let windows = NSApplication.shared.windows
+            #elseif canImport(UIKit)
+                let windows = LatchUIWindowRegistry.allWindows()
+            #endif
+            let liveIDs = Set(windows.compactMap(windowCatalogID))
             for entry in eachEntry()
             where entry.node.role == "window" && entry.token == owner {
                 if !liveIDs.contains(entry.node.id) {
                     unregister(id: entry.node.id, token: token)
                 }
             }
-            for window in app.windows {
+            for window in windows {
                 guard let id = windowCatalogID(window) else { continue }
                 if entries[id] != nil { continue }
                 let name = String(id.dropFirst("window.".count))
+                #if os(macOS)
+                    let title = window.title.isEmpty ? nil : window.title
+                #elseif canImport(UIKit)
+                    let rawTitle = window.windowScene?.title
+                    let title = (rawTitle?.isEmpty == false) ? rawTitle : nil
+                #endif
                 try? register(
                     id: id,
                     role: "window",
-                    title: window.title.isEmpty ? nil : window.title,
+                    title: title,
                     window: name,
                     kind: .window,
                     token: token
@@ -930,14 +987,21 @@ public enum LatchCatalog {
             return previous[secondChars.count]
         }
 
-        private static func windowCatalogID(_ window: NSWindow) -> String? {
-            let accessibility = window.accessibilityIdentifier()
-            let raw =
-                accessibility.isEmpty
-                ? window.identifier?.rawValue
-                : accessibility
-            guard let raw, !raw.isEmpty else { return nil }
-            return "window.\(LatchAX.catalogName(from: raw))"
+        private static func windowCatalogID(_ window: LatchPlatformWindow) -> String? {
+            #if os(macOS)
+                let accessibility = window.accessibilityIdentifier()
+                let raw =
+                    accessibility.isEmpty
+                    ? window.identifier?.rawValue
+                    : accessibility
+                guard let raw, !raw.isEmpty else { return nil }
+                return "window.\(LatchAX.catalogName(from: raw))"
+            #elseif canImport(UIKit)
+                guard let name = LatchUIWindowRegistry.name(for: window), !name.isEmpty else {
+                    return nil
+                }
+                return "window.\(name)"
+            #endif
         }
     #endif
 }

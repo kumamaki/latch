@@ -1,5 +1,10 @@
-import AppKit
 import SwiftUI
+
+#if os(macOS)
+    import AppKit
+#elseif canImport(UIKit)
+    import UIKit
+#endif
 
 /// Window identity for catalog dump, `window show`, and screenshot.
 ///
@@ -83,66 +88,113 @@ extension View {
             "window.\(name)"
         }
 
-        /// Leave an identifier SwiftUI already set (`name-AppWindow-N`).
-        /// A second window of the same scene gets its own suffix so
-        /// the one already on screen keeps the short name.
-        @MainActor
-        static func apply(name: String, to window: NSWindow) {
-            if let raw = window.identifier?.rawValue, !raw.isEmpty,
-                LatchAX.catalogName(from: raw) == name
-            {
-                return
+        #if os(macOS)
+            /// Leave an identifier SwiftUI already set (`name-AppWindow-N`).
+            /// A second window of the same scene gets its own suffix so
+            /// the one already on screen keeps the short name.
+            @MainActor
+            static func apply(name: String, to window: NSWindow) {
+                if let raw = window.identifier?.rawValue, !raw.isEmpty,
+                    LatchAX.catalogName(from: raw) == name
+                {
+                    return
+                }
+                let taken = NSApplication.shared.windows.contains { other in
+                    other !== window && LatchAX.windowMatches(other, name: name)
+                }
+                guard taken else {
+                    window.identifier = NSUserInterfaceItemIdentifier(name)
+                    return
+                }
+                var index = 2
+                while NSApplication.shared.windows.contains(where: { other in
+                    other.identifier?.rawValue == "\(name)-AppWindow-\(index)"
+                }) {
+                    index += 1
+                }
+                window.identifier = NSUserInterfaceItemIdentifier("\(name)-AppWindow-\(index)")
             }
-            let taken = NSApplication.shared.windows.contains { other in
-                other !== window && LatchAX.windowMatches(other, name: name)
-            }
-            guard taken else {
-                window.identifier = NSUserInterfaceItemIdentifier(name)
-                return
-            }
-            var index = 2
-            while NSApplication.shared.windows.contains(where: { other in
-                other.identifier?.rawValue == "\(name)-AppWindow-\(index)"
-            }) {
-                index += 1
-            }
-            window.identifier = NSUserInterfaceItemIdentifier("\(name)-AppWindow-\(index)")
-        }
 
-        @MainActor
-        static func title(for name: String) -> String? {
-            let title = LatchAX.preferredWindow(named: name)?.title
-            guard let title, !title.isEmpty else { return nil }
-            return title
-        }
+            @MainActor
+            static func title(for name: String) -> String? {
+                let title = LatchAX.preferredWindow(named: name)?.title
+                guard let title, !title.isEmpty else { return nil }
+                return title
+            }
+        #elseif canImport(UIKit)
+            @MainActor
+            static func apply(name: String, to window: UIWindow) {
+                LatchUIWindowRegistry.assign(name: name, to: window)
+            }
+
+            @MainActor
+            static func title(for name: String) -> String? {
+                let title = LatchUIWindowRegistry.preferredWindow(named: name)?.windowScene?.title
+                guard let title, !title.isEmpty else { return nil }
+                return title
+            }
+        #endif
     }
 
-    private struct LatchWindowProbeRepresentable: NSViewRepresentable {
-        let name: String
+    #if os(macOS)
+        private struct LatchWindowProbeRepresentable: NSViewRepresentable {
+            let name: String
 
-        func makeNSView(context: Context) -> LatchWindowProbe {
-            let view = LatchWindowProbe()
-            view.name = name
-            return view
+            func makeNSView(context: Context) -> LatchWindowProbe {
+                let view = LatchWindowProbe()
+                view.name = name
+                return view
+            }
+
+            func updateNSView(_ view: LatchWindowProbe, context: Context) {
+                view.name = name
+                view.applyIdentifier()
+            }
         }
 
-        func updateNSView(_ view: LatchWindowProbe, context: Context) {
-            view.name = name
-            view.applyIdentifier()
-        }
-    }
+        final class LatchWindowProbe: NSView {
+            var name = ""
 
-    final class LatchWindowProbe: NSView {
-        var name = ""
+            override func viewDidMoveToWindow() {
+                super.viewDidMoveToWindow()
+                applyIdentifier()
+            }
 
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            applyIdentifier()
+            func applyIdentifier() {
+                guard let window, !name.isEmpty else { return }
+                LatchWindowIdentity.apply(name: name, to: window)
+            }
+        }
+    #elseif canImport(UIKit)
+        private struct LatchWindowProbeRepresentable: UIViewRepresentable {
+            let name: String
+
+            func makeUIView(context: Context) -> LatchWindowProbe {
+                let view = LatchWindowProbe()
+                view.isUserInteractionEnabled = false
+                view.backgroundColor = .clear
+                view.name = name
+                return view
+            }
+
+            func updateUIView(_ view: LatchWindowProbe, context: Context) {
+                view.name = name
+                view.applyIdentifier()
+            }
         }
 
-        func applyIdentifier() {
-            guard let window, !name.isEmpty else { return }
-            LatchWindowIdentity.apply(name: name, to: window)
+        final class LatchWindowProbe: UIView {
+            var name = ""
+
+            override func didMoveToWindow() {
+                super.didMoveToWindow()
+                applyIdentifier()
+            }
+
+            func applyIdentifier() {
+                guard let window, !name.isEmpty else { return }
+                LatchWindowIdentity.apply(name: name, to: window)
+            }
         }
-    }
+    #endif
 #endif

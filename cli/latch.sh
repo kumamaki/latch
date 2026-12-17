@@ -9,18 +9,20 @@ app=""
 app_from_flag=""
 app_source=""
 slug_file=""
+target_ios=0
 data_dir=""
 socket_path=""
 token_path=""
 
 usage() {
     cat >&2 <<'EOF'
-latch [--app slug] <command> [args]
+latch [--app slug] [--ios] <command> [args]
 
 Resolve the socket from, first hit wins:
   --app, LATCH_APP, then cwd-to-root .latch.json ({"app":"<slug>"}).
 
-  ~/Library/Application Support/<app>-dev/latch.sock
+  ~/Library/Application Support/<app>-dev/latch.sock      (macOS)
+  ~/Library/Application Support/<app>-ios-dev/latch.sock  (iOS Simulator, --ios)
 
 Commands:
   ping
@@ -233,7 +235,11 @@ resolve_slug() {
 
 resolve_paths() {
     resolve_slug
-    data_dir="${HOME}/Library/Application Support/${app}-dev"
+    local suffix="dev"
+    if [[ "$target_ios" -eq 1 ]]; then
+        suffix="ios-dev"
+    fi
+    data_dir="${HOME}/Library/Application Support/${app}-${suffix}"
     socket_path="${data_dir}/latch.sock"
     token_path="${data_dir}/latch.token"
 }
@@ -678,6 +684,10 @@ while [[ $# -gt 0 ]]; do
             [[ $# -ge 2 ]] || usage
             app_from_flag="$2"
             shift 2
+            ;;
+        --ios)
+            target_ios=1
+            shift
             ;;
         --help | -h)
             usage
