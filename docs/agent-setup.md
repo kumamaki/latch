@@ -1,7 +1,7 @@
 # Agent setup guide
 
 You are reading this because a human asked you to **install Latch** in a
-macOS Swift app.
+macOS or iOS Swift app.
 
 This file is the setup interview. Shared rules for every Latch skill:
 [agent-contract.md](agent-contract.md). Follow both in Claude Code,
@@ -74,8 +74,13 @@ Examples: `notes`, `todos`, `drafts`. Lowercase, no spaces.
 This becomes:
 
 ```
-~/Library/Application Support/<slug>-dev/latch.sock
+~/Library/Application Support/<slug>-dev/latch.sock          # macOS
+~/Library/Application Support/<slug>-ios-dev/latch.sock      # iOS Simulator (--ios)
 ```
+
+Mac and iOS Simulator builds can share the same slug without colliding;
+pass `--ios` to the CLI when targeting the Simulator. Physical iOS
+devices skip the socket and run the in-process catalog only.
 
 `Notes` and `notes` are different folders. Prefer the repo or bundle
 stem in lowercase.
@@ -127,8 +132,8 @@ AGENTS.md is the portable floor.
 
 | Option | Meaning |
 |--------|---------|
-| **App.init** | SwiftUI `@main` App |
-| **applicationDidFinishLaunching** | AppKit delegate |
+| **App.init** | SwiftUI `@main` App (macOS or iOS) |
+| **applicationDidFinishLaunching** | AppKit or UIKit app delegate |
 | **You find it** | Search the target; propose the file and wait |
 | **I'll point** | They will paste a path |
 
@@ -147,7 +152,7 @@ Do not register a whole screen on the first pass.
 
 ### Q7 — First project (only if cwd is not the app)
 
-> Path to the macOS app repo? Default: current workspace.
+> Path to the Swift app repo? Default: current workspace.
 
 Store as `APP_ROOT`.
 
@@ -169,12 +174,12 @@ Do not open a PR, commit, or push unless they ask.
 
 From `APP_ROOT`:
 
-1. A macOS Swift app target (SwiftPM, Xcode, or Tuist).
+1. A macOS or iOS Swift app target (SwiftPM, Xcode, or Tuist).
 2. Debug builds exist or can be produced.
 3. Latch checkout readable if Q4 is Path.
 
-If this is not a Swift macOS app, stop and say so. Do not force Latch
-into a web or GPUI project.
+If this is not a Swift macOS or iOS app, stop and say so. Do not force
+Latch into a web or GPUI project.
 
 ---
 
@@ -222,9 +227,10 @@ host state (default `ready`).
 
 ### 4.3 Window and first control
 
-Mark the window root with `.latchWindow`. That sets the AppKit
-identifier and registers `window.<name>`. Control `window:` only nests
-a dump node.
+Mark the window root with `.latchWindow`. That binds the window name and
+registers `window.<name>`. Control `window:` only nests a dump node.
+On iOS, a single unnamed window still resolves as `main`, but marking
+it explicitly keeps multi-window naming predictable.
 
 On the **interactive** view, not a parent stack. See
 `skills/latch-register/SKILL.md`.
@@ -302,7 +308,8 @@ enough. Ask before creating a new hidden vendor directory.
 
 ## 5. Smoke
 
-The Debug app must be running.
+The Debug app must be running (on macOS, or in iOS Simulator with `--ios`
+added before the command).
 
 ```sh
 APP_ROOT/latch.sh doctor
@@ -333,8 +340,9 @@ Leave them with a recipe that matches Q2, not the full protocol.
 ./latch.sh ax press <first-id>
 ```
 
-**Human (Q2 = B or C)** — same commands, plus: token and socket live
-under `~/Library/Application Support/<slug>-dev/`.
+**Human (Q2 = B or C)** — same commands (add `--ios` for iOS Simulator),
+plus: token and socket live under `~/Library/Application Support/<slug>-dev/`
+on macOS and `<slug>-ios-dev/` on iOS Simulator.
 
 Hard rules (max 6 lines):
 

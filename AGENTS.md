@@ -1,8 +1,8 @@
 # Latch
 
 Scene catalog so a coding agent (DEBUG socket) or an in-app assistant
-(in-process `snapshot` / `press` / `set`) can drive a live macOS Swift
-app without computer-use or Screen Recording.
+(in-process `snapshot` / `press` / `set`) can drive a live macOS or iOS
+Simulator Swift app without computer-use or Screen Recording.
 
 ## Layout
 
@@ -29,7 +29,7 @@ app without computer-use or Screen Recording.
 5. **Socket is DEBUG-only.** `Latch.start` is a no-op in Release. `.latch` and the catalog API compile in every build; the socket, AX, screenshot, token, and catalog-registry impl compile only under `DEBUG` — Release registration is a no-op and in-process queries return empty / `notFound`.
 6. **Fail loud.** Bool is `true` / `false`. No synonym encodings.
 7. **Kernel verbs only.** ping, boot, windows, ax \*, `mouseClick`, `keyPress`, `mouseDrag`, `mouseDragSession`, screenshot, `render`. Product verbs stay in the app.
-8. **No out-of-process AX.** No System Events. No `screencapture`. Screenshot is `cacheDisplay` on this app's windows. `render` rasterizes a `LatchRenderable` SwiftUI subtree offscreen via `ImageRenderer` (including Metal `.layerEffect` / `.colorEffect` / `.distortionEffect` shaders) with captured live `EnvironmentValues`.
+8. **No out-of-process AX.** No System Events. No `screencapture`. Screenshot is `cacheDisplay` on macOS and `drawHierarchy` on iOS, on this app's own windows. `render` rasterizes a `LatchRenderable` SwiftUI subtree offscreen via `ImageRenderer` (including Metal `.layerEffect` / `.colorEffect` / `.distortionEffect` shaders) with captured live `EnvironmentValues`.
    Element crops resolve live view geometry in the selected window and respect current visible bounds; do not cache screen-space frames from layout callbacks.
 9. **One product: the dev harness.** A production in-process catalog is a future explicit opt-in product — never an env var, an adopter flag, or a consumer's `DEBUG` convention.
 10. **Public protocols are adopter APIs.** New requirements need a default implementation that preserves existing conformers, unless the release is explicitly breaking.
@@ -62,10 +62,11 @@ the mini runner.
 
 ## Socket
 
-`~/Library/Application Support/<app>-dev/latch.sock`  
-`~/Library/Application Support/<app>-dev/latch.token`
+- `~/Library/Application Support/<app>-dev/latch.sock` (macOS)
+- `~/Library/Application Support/<app>-ios-dev/latch.sock` (iOS Simulator via `SIMULATOR_HOST_HOME`, CLI `--ios`)
+- Token sits beside the socket at `latch.token`.
 
-`<app>` is the slug passed to `Latch.start(app:)`.
+`<app>` is the slug passed to `Latch.start(app:)`. Physical iOS devices do not bind a socket (in-process catalog only).
 
 ## Issue tracking
 

@@ -1,8 +1,8 @@
 # Latch
 
-Latch lets a coding agent drive your live macOS app through controls the
-app registers itself. No computer use. No Screen Recording. No
-Accessibility grants.
+Latch lets a coding agent drive your live macOS or iOS Simulator app
+through controls the app registers itself. No computer use. No Screen
+Recording. No Accessibility grants.
 
 ```swift
 import Latch
@@ -71,10 +71,10 @@ the project (or an ancestor). `examples/Notes` ships one. Keep the
 
 ## The problem
 
-You build a macOS app with a coding agent. The agent writes a view,
+You build a macOS or iOS app with a coding agent. The agent writes a view,
 builds, and launches. Now it needs to check its work: press the button
-it just wired, flip the toggle, read the field back. macOS gives it no
-good way to reach the running app.
+it just wired, flip the toggle, read the field back. Neither platform gives
+it a good way to reach the running app.
 
 ## Why the usual routes disappoint
 
@@ -119,13 +119,14 @@ itself.
   same machine, no network, no Keychain, no pairing UI, no TCC prompt.
 - **One request, one response.** The CLI speaks newline-JSON over the
   socket. Waiting and polling live in the CLI, never in the server.
-- **Screenshots stay in-process.** `cacheDisplay` renders this app's own
-  window frames (title bar and toolbar included) to PNG, or crops that
-  bitmap to one registered catalog element. Screen Recording permission
-  never comes up. Optional `--frame white|black` adds rounded corners and
-  a matching matte; `--padding <points>` sets its width (32 points by
-  default, 0–256). Padding alone uses white. Plain captures stay unstyled.
-- **AX is a probe.** An unlabeled `ax dump` walks the in-process AX tree
+- **Screenshots stay in-process.** `cacheDisplay` on macOS (title bar and
+  toolbar included) and `drawHierarchy` on iOS render this app's own
+  window frames to PNG, or crop that bitmap to one registered catalog
+  element. Screen Recording permission never comes up. Optional
+  `--frame white|black` adds rounded corners and a matching matte;
+  `--padding <points>` sets its width (32 points by default, 0–256).
+  Padding alone uses white. Plain captures stay unstyled.
+- **AX is a probe (macOS).** An unlabeled `ax dump` walks the in-process AX tree
   for orientation. Press, set, and find never fall through to it. A miss
   means register the control. `mouse click` and `mouse drag` are the
   third channel: the id is registered, and they send a real `NSEvent` —
@@ -324,9 +325,10 @@ wrapper, not by pasting that path into every command.
   SwiftUI `.layerEffect` / `.colorEffect` / `.distortionEffect` shaders,
   wrap the subtree in `LatchRenderable` (or attach `.latchRenderable`)
   and use `render <id>` (with optional `--sweep` for a scrubbed
-  contact sheet). AppKit-backed subviews (`NSTextField`, `NSScrollView`,
-  custom `NSViewRepresentable`) render blank or as placeholders in
-  `render`, so `screenshot` stays the tool for whole-window chrome.
+  contact sheet). AppKit- and UIKit-backed subviews (`NSTextField`,
+  `UITextField`, scroll views, custom representables) render blank or as
+  placeholders in `render`, so `screenshot` stays the tool for
+  whole-window chrome.
 - Latch is a development harness. The socket serves one local user in
   Debug builds, and Release builds carry none of the driving surface.
 

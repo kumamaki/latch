@@ -1,6 +1,6 @@
 ---
 name: latch-setup
-description: Interactively install Latch in a macOS Swift app for any coding agent. Use when adding Latch, wiring a Debug socket, or bootstrapping agent drive. Ask intake questions in chat first; do not edit the app until the human proceeds.
+description: Interactively install Latch in a macOS or iOS Swift app for any coding agent. Use when adding Latch, wiring a Debug socket, or bootstrapping agent drive. Ask intake questions in chat first; do not edit the app until the human proceeds.
 ---
 
 # Latch setup

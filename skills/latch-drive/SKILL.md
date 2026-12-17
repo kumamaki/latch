@@ -19,17 +19,17 @@ reference host to drive by hand.
 ## Preconditions
 
 - Debug app has finished boot.
-- Socket: `~/Library/Application Support/<app>-dev/latch.sock`
+- Socket: `~/Library/Application Support/<app>-dev/latch.sock` (macOS) or `<app>-ios-dev/latch.sock` (iOS Simulator — pass `--ios` before the command).
 - CLI (do not assume `latch` is on PATH). Prefer the project wrapper:
 
 ```bash
-./latch.sh <command>
+./latch.sh [--ios] <command>
 ```
 
 Kernel fallback if that file is missing:
 
 ```bash
-bash <latch>/cli/latch.sh --app <app> <command>
+bash <latch>/cli/latch.sh --app <app> [--ios] <command>
 ```
 
 Replace `<app>` and `<latch>` when this file is copied.
@@ -88,6 +88,12 @@ not front.
 A control is driveable only when it is registered.
 `.accessibilityIdentifier` alone is not enough. Do not pin AX.
 System alerts are chrome: `ax dismiss`, not `ax press action-button-1`.
+
+On iOS Simulator (`--ios`), catalog commands (`catalog`, `ax dump --labeled`,
+`ax find`, `ax press`, `ax set`, `ax drag`, `ax drop`, `window show`/`hide`,
+`screenshot`, `render`) work over the host socket. Unlabeled `ax dump`,
+`coverage`, `ax dismiss`, `key`, and `mouse *` are macOS-only and fail
+with `unavailable`.
 
 ## Encoding
 
@@ -162,9 +168,9 @@ this. Verify that UI by eye or via AX, not from the image.
 For SwiftUI `.layerEffect` / `.colorEffect` / `.distortionEffect` shaders,
 use `render <id>` (on `LatchRenderable` / `.latchRenderable` views) to
 rasterize offscreen via `ImageRenderer` with captured live environment
-values. AppKit-backed subviews (`NSTextField`, `NSScrollView`, custom
-`NSViewRepresentable`) render blank or as placeholders in `render`, so
-keep using `screenshot` for whole-window AppKit chrome.
+values. AppKit- and UIKit-backed subviews (`NSTextField`, `UITextField`,
+scroll views, custom representables) render blank or as placeholders in
+`render`, so keep using `screenshot` for whole-window chrome.
 
 ## When a control is missing
 
