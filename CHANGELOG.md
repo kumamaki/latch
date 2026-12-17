@@ -4,6 +4,23 @@ All notable changes to Latch live here.
 
 ## Unreleased
 
+### Platforms
+
+- iOS 18+ support for the `Latch` library target. On iOS Simulator,
+  `Latch.start(app:)` binds
+  `~/Library/Application Support/<app>-ios-dev/latch.sock` via
+  `SIMULATOR_HOST_HOME` so macOS and Simulator builds of the same slug
+  never collide, and fails loud if `SIMULATOR_HOST_HOME` is unset.
+  `cli/latch.sh --ios` targets that socket. Catalog driving (`ping`,
+  `queryBoot`, `queryWindows`, `windowShow`/`windowHide`, labeled
+  `axDump`, `axFind`, `axPress`, `axSet`, `axDrag`, `axDrop`),
+  `screenshot` (via `drawHierarchy` with ancestor-clipped element crops),
+  and `render` work on iOS Simulator; macOS-only probes and input verbs
+  (unlabeled `axDump`, `axCoverage`, `axDismiss`, `keyPress`,
+  `mouseClick*`, `mouseDrag*`, `mouseDragSession*`) fail loud with
+  `unavailable`. Physical iOS devices skip the socket and run the
+  in-process catalog only.
+
 ### Kernel
 
 - `mouseDragSession` and `mouseDragSessionPoint` now require

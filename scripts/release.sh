@@ -201,13 +201,31 @@ fi
 # stamping. ci_states is the one reader — the plan prints its output for
 # information and the wait loop polls it.
 
-GH_REPO=""
-_repo_url="$(git remote get-url "$REMOTE" 2>/dev/null || true)"
-_repo_url="${_repo_url%.git}"
-case "$_repo_url" in
-  *github.com/*) GH_REPO="${_repo_url#*github.com/}" ;;
-  *:*) GH_REPO="${_repo_url#*:}" ;;  # scp-like or SSH-alias remote: host:owner/repo
-esac
+resolve_gh_repo() {
+  local url candidate
+  while IFS= read -r url; do
+    [[ -n "$url" ]] || continue
+    case "$url" in
+      *tangled.org*|*tngl.sh*) continue ;;
+    esac
+    url="${url%.git}"
+    candidate=""
+    case "$url" in
+      *github.com/*) candidate="${url#*github.com/}" ;;
+      *github.com:*) candidate="${url#*github.com:}" ;;
+      *:*) candidate="${url#*:}" ;;
+    esac
+    if [[ "$candidate" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+      printf '%s' "$candidate"
+      return 0
+    fi
+  done < <(
+    git remote get-url --push --all "$REMOTE" 2>/dev/null || true
+    git remote get-url "$REMOTE" 2>/dev/null || true
+  )
+}
+
+GH_REPO="$(resolve_gh_repo)"
 
 # Latest check run per expected job for HEAD: "check=completed/success
 # journeys=completed/success". Empty when nothing ran; "gh failed: ..." when
@@ -246,6 +264,10 @@ fi
 
 if [[ "$DO_CONFIRM" -eq 1 ]] && ! command -v gh >/dev/null 2>&1; then
   echo "release.sh: --confirm requires the 'gh' CLI" >&2
+  exit 1
+fi
+if [[ "$DO_CONFIRM" -eq 1 && -z "$GH_REPO" ]]; then
+  echo "release.sh: could not resolve a GitHub owner/repo from remote '$REMOTE'" >&2
   exit 1
 fi
 
@@ -424,7 +446,7 @@ git tag -a "$TAG" -F "$TAG_MSG_FILE" "$TAG_TARGET"
 echo "Pushing $TAG to $REMOTE..."
 git push "$REMOTE" "$TAG"
 
-if gh release view "$TAG" >/dev/null 2>&1; then
+if gh release view "$TAG" -R "$GH_REPO" >/dev/null 2>&1; then
   echo "release.sh: GitHub Release '$TAG' already exists" >&2
   exit 1
 fi
@@ -433,7 +455,7 @@ echo "Waiting for GitHub to see <$TAG>..."
 seen=0
 for _attempt in 1 2 3 4 5 6 7 8 9 10; do
   if git ls-remote --tags --exit-code "$REMOTE" "refs/tags/$TAG" >/dev/null 2>&1; then
-    if gh api "repos/{owner}/{repo}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
+    if gh api "repos/$GH_REPO/git/ref/tags/${TAG}" >/dev/null 2>&1; then
       seen=1
       break
     fi
@@ -452,9 +474,9 @@ if [[ ! -s "$NOTES_FILE" ]]; then
 fi
 
 echo "Creating GitHub Release <$TAG>..."
-gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$NOTES_FILE"
+gh release create "$TAG" -R "$GH_REPO" --verify-tag --title "$TAG" --notes-file "$NOTES_FILE"
 
 echo
 echo "=== ship complete ==="
 echo "  tag     $TAG"
-echo "  release https://github.com/kumamaki/latch/releases/tag/$TAG"
+echo "  release https://github.com/$GH_REPO/releases/tag/$TAG"
