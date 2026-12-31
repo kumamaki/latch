@@ -13,6 +13,7 @@ target_ios=0
 data_dir=""
 socket_path=""
 token_path=""
+record_cleanup_active=0
 
 usage() {
     cat >&2 <<'EOF'
@@ -193,6 +194,14 @@ print(value)
 PY
 }
 
+# shellcheck disable=SC2329 # invoked via trap
+cleanup_timed_record() {
+    if [[ "$record_cleanup_active" -eq 1 ]]; then
+        record_cleanup_active=0
+        round_trip recordStop >/dev/null 2>&1 || true
+    fi
+}
+
 record_command() {
     [[ $# -ge 1 ]] || usage
     local mode="timed"
@@ -294,17 +303,12 @@ record_command() {
     fi
 
     query recordStart "$record_args" >/dev/null
-    local recording_active=1
-    # shellcheck disable=SC2329 # invoked via trap
-    cleanup_timed_record() {
-        if [[ "$recording_active" -eq 1 ]]; then
-            recording_active=0
-            round_trip recordStop >/dev/null 2>&1 || true
-        fi
-    }
-    trap cleanup_timed_record INT TERM EXIT
+    record_cleanup_active=1
+    trap 'cleanup_timed_record; exit 130' INT
+    trap 'cleanup_timed_record; exit 143' TERM
+    trap cleanup_timed_record EXIT
     python3 -c 'import sys, time; time.sleep(float(sys.argv[1]))' "$record_duration"
-    recording_active=0
+    record_cleanup_active=0
     trap - INT TERM EXIT
     query recordStop
 }

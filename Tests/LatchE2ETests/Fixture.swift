@@ -7,9 +7,13 @@ import Foundation
 /// `CFBundleIdentifier`, WindowServer ownership, and clean ad-hoc signing).
 enum Fixture {
     static func galleryApp(scenario: String? = nil) throws -> LatchApp {
+        let journey = try scenario.map { try Journey(scenario: $0) }
+        return try galleryApp(journey: journey)
+    }
+
+    static func galleryApp(journey: Journey?) throws -> LatchApp {
         let executable = try appExecutable(
             "Gallery", bundleIdentifier: "dev.latch.gallery")
-        let journey = try scenario.map { try Journey(scenario: $0) }
         return LatchApp(
             config: LatchApp.Config(executableURL: executable, slug: "gallery"),
             journey: journey
@@ -28,12 +32,15 @@ enum Fixture {
         let macOSURL = contentsURL.appendingPathComponent("MacOS", isDirectory: true)
         let executableURL = macOSURL.appendingPathComponent(name)
         let plistURL = contentsURL.appendingPathComponent("Info.plist")
+        let stampURL = contentsURL.appendingPathComponent(".latch-source-stamp")
 
         let fileManager = FileManager.default
+        let currentStamp = sourceStamp(for: source)
+        let cachedStamp = try? String(contentsOf: stampURL, encoding: .utf8)
         let needsRefresh =
             !fileManager.isExecutableFile(atPath: executableURL.path)
             || !fileManager.fileExists(atPath: plistURL.path)
-            || isNewer(source, than: executableURL)
+            || cachedStamp != currentStamp
 
         if needsRefresh {
             if fileManager.fileExists(atPath: bundleURL.path) {
@@ -62,6 +69,9 @@ enum Fixture {
                 fromPropertyList: plist, format: .xml, options: 0)
             try plistData.write(to: plistURL, options: .atomic)
             try adHocSign(bundleURL)
+            if let currentStamp {
+                try currentStamp.write(to: stampURL, atomically: true, encoding: .utf8)
+            }
         }
 
         return executableURL
@@ -94,18 +104,18 @@ enum Fixture {
             .deletingLastPathComponent()
     }
 
-    private static func isNewer(_ source: URL, than destination: URL) -> Bool {
+    /// Stamp the bare SwiftPM executable's mtime and size before ad-hoc signing
+    /// alters the bundled binary's size.
+    private static func sourceStamp(for source: URL) -> String? {
         guard
-            let sourceValues = try? source.resourceValues(
+            let values = try? source.resourceValues(
                 forKeys: [.contentModificationDateKey, .fileSizeKey]),
-            let destValues = try? destination.resourceValues(
-                forKeys: [.contentModificationDateKey, .fileSizeKey]),
-            let sourceDate = sourceValues.contentModificationDate,
-            let destDate = destValues.contentModificationDate
+            let date = values.contentModificationDate,
+            let size = values.fileSize
         else {
-            return true
+            return nil
         }
-        return sourceDate > destDate || sourceValues.fileSize != destValues.fileSize
+        return "\(date.timeIntervalSinceReferenceDate):\(size)"
     }
 
     private static func adHocSign(_ bundleURL: URL) throws {

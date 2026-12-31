@@ -168,6 +168,7 @@ public struct LatchRecordResult: Sendable, Equatable, Encodable {
         }
 
         private static var state: State = .idle
+        private static var generation: UInt64 = 0
 
         public static var isRecording: Bool {
             if case .recording = state { return true }
@@ -189,6 +190,7 @@ public struct LatchRecordResult: Sendable, Equatable, Encodable {
             }
 
             state = .starting
+            let startGeneration = generation
             do {
                 #if os(macOS)
                     let session = try await startMacOS(
@@ -200,6 +202,11 @@ public struct LatchRecordResult: Sendable, Equatable, Encodable {
                     throw LatchError.opsUnavailable(
                         reason: "Video recording is unavailable on this platform.")
                 #endif
+                guard generation == startGeneration else {
+                    teardown(session)
+                    throw LatchError.recordingFailed(
+                        reason: "Recording was cancelled while starting.")
+                }
                 state = .recording(session)
                 return LatchRecordStartResult(
                     path: session.outputURL.path,
@@ -249,10 +256,15 @@ public struct LatchRecordResult: Sendable, Equatable, Encodable {
             )
         }
 
-        /// Tear down any active recording without waiting for finalization.
+        /// Tear down any active or in-flight recording without waiting for finalization.
         public static func cancel() {
+            generation &+= 1
             guard case .recording(let session) = state else { return }
             state = .idle
+            teardown(session)
+        }
+
+        private static func teardown(_ session: ActiveSession) {
             #if os(macOS)
                 let stream = session.stream
                 Task { try? await stream.stopCapture() }

@@ -8,13 +8,7 @@ struct ProcessAndFailureTests {
     private struct Boom: Error {}
 
     private func app(journey: Journey? = nil) throws -> LatchApp {
-        LatchApp(
-            config: LatchApp.Config(
-                executableURL: try Fixture.appExecutable(
-                    "Gallery", bundleIdentifier: "dev.latch.gallery"),
-                slug: "gallery"
-            ),
-            journey: journey)
+        try Fixture.galleryApp(journey: journey)
     }
 
     @Test("a failed run writes the catalog values and the recent diffs")

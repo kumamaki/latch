@@ -20,9 +20,14 @@ struct InteractionsTab: View {
         }
         // Journeys stay in the background; only verbs that require the app
         // in front (mouseDragSession, key-window shortcuts) press this first.
+        // NSApp.activate() yields to the frontmost app in a VM; the deprecated
+        // ignoringOtherApps flag is still the forceful path pointer verbs need.
         .latch("app.activate", window: "main") {
-            NSApp.activate()
-            NSApp.windows.first { $0.isVisible }?.makeKeyAndOrderFront(nil)
+            NSRunningApplication.current.activate(
+                options: [.activateAllWindows, .activateIgnoringOtherApps])
+            NSApp.windows.first {
+                $0.isVisible && $0.identifier?.rawValue.hasPrefix("main") == true
+            }?.makeKeyAndOrderFront(nil)
         }
         .latch(
             "app.active", role: "label", title: "Active", value: model.isAppActive,
@@ -30,15 +35,16 @@ struct InteractionsTab: View {
         )
         .onAppear {
             model.isAppActive = NSApp.isActive ? "true" : "false"
-            let center = NotificationCenter.default
-            center.addObserver(
-                forName: NSApplication.didBecomeActiveNotification, object: nil,
-                queue: .main
-            ) { _ in MainActor.assumeIsolated { model.isAppActive = "true" } }
-            center.addObserver(
-                forName: NSApplication.didResignActiveNotification, object: nil,
-                queue: .main
-            ) { _ in MainActor.assumeIsolated { model.isAppActive = "false" } }
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+        ) { _ in
+            model.isAppActive = "true"
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)
+        ) { _ in
+            model.isAppActive = "false"
         }
     }
 }

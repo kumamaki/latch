@@ -15,14 +15,7 @@ struct GalleryJourneyTests {
     @Test("the README demo: a sheet, a drop and a context menu")
     func demoJourney() async throws {
         let journey = try Journey(scenario: "gallery-demo")
-        let app = LatchApp(
-            config: LatchApp.Config(
-                executableURL: try Fixture.appExecutable(
-                    "Gallery", bundleIdentifier: "dev.latch.gallery"),
-                slug: "gallery"
-            ),
-            journey: journey
-        )
+        let app = try Fixture.galleryApp(journey: journey)
         try await app.run { app in
             try await journey.step("Select a row in the AppKit list") {
                 try await app.expect("item.row.7").toAppear(timeout: 15)

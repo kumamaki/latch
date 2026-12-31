@@ -16,12 +16,7 @@ struct CaptureAndAlertJourneyTests {
             try await app.expect("alert.ns.open").toAppear()
 
             try await app.press("alert.ns.open")
-            try await app.poll("NSAlert sheet visible", timeout: 5) { app in
-                let nodes = flattenAX(try await app.unlabeledDump(window: "main"))
-                return nodes.contains {
-                    $0["role"]?.stringValue == "button" && $0["title"]?.stringValue == "OK"
-                }
-            }
+            try await waitForAlertButton("OK", in: app)
 
             let nodes = flattenAX(try await app.unlabeledDump(window: "main"))
             #expect(
@@ -53,7 +48,7 @@ struct CaptureAndAlertJourneyTests {
             try await app.expect("alert.ns.outcome").value("ok")
 
             try await app.press("alert.ns.open")
-            try await app.expect("alert.ns.outcome").value("open")
+            try await waitForAlertButton("Cancel", in: app)
             try await app.dismiss(button: "Cancel")
             try await app.expect("alert.ns.outcome").value("cancel")
         }
@@ -67,12 +62,7 @@ struct CaptureAndAlertJourneyTests {
             try await app.expect("alert.swiftui.open").toAppear()
 
             try await app.press("alert.swiftui.open")
-            try await app.poll("SwiftUI alert visible", timeout: 5) { app in
-                let nodes = flattenAX(try await app.unlabeledDump(window: "main"))
-                return nodes.contains {
-                    $0["role"]?.stringValue == "button" && $0["title"]?.stringValue == "OK"
-                }
-            }
+            try await waitForAlertButton("OK", in: app)
 
             try await app.dismiss()
             try await app.expect("alert.swiftui.outcome").value("dismissed")
@@ -124,6 +114,15 @@ struct CaptureAndAlertJourneyTests {
                 sweep: (scrub: "capture.progress", from: 0, to: 1, steps: 3)
             )
             #expect(FileManager.default.fileExists(atPath: sweepURL.path))
+        }
+    }
+}
+
+private func waitForAlertButton(_ title: String, in app: LatchApp) async throws {
+    try await app.poll("alert button \(title) visible", timeout: 5) { app in
+        let nodes = flattenAX(try await app.unlabeledDump(window: "main"))
+        return nodes.contains {
+            $0["role"]?.stringValue == "button" && $0["title"]?.stringValue == title
         }
     }
 }
