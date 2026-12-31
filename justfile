@@ -11,7 +11,7 @@ default:
 # Unit tests only — desk-safe: no GUI journeys, no windows on screen.
 # The E2E journeys drive real apps and run in a VM: `just test-journeys`.
 test:
-    swift test --no-parallel --skip LatchE2ETests
+    swift test --no-parallel --skip LatchE2ETests -Xswiftc -warnings-as-errors
 
 # GUI journeys in a disposable Tart VM on the mini — never on this desk.
 # On the mini it runs this checkout; elsewhere it syncs the tree to
@@ -36,6 +36,7 @@ test-journeys *args:
 lint:
     swift format lint --strict --recursive Sources Tests examples Package.swift
     shellcheck cli/latch.sh examples/Notes/latch.sh scripts/release.sh scripts/audit-config.sh scripts/smoke-consumer.sh scripts/demo-transcript.sh scripts/vm/image.sh scripts/vm/journeys.sh
+    swift build --package-path examples/Notes -Xswiftc -warnings-as-errors
 
 # Assert Release carries no driving-surface impl or API.
 audit-config:

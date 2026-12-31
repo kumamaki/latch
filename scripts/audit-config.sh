@@ -19,8 +19,8 @@ sock_string_count() {
     strings "$@" | grep -c "latch\.sock" || true
 }
 
-swift build --product Latch
-swift build -c release --product Latch
+swift build --product Latch -Xswiftc -warnings-as-errors
+swift build -c release --product Latch -Xswiftc -warnings-as-errors
 debug_bin="$(swift build --show-bin-path)"
 release_bin="$(swift build -c release --show-bin-path)"
 

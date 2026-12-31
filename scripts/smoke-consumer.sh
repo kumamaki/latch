@@ -90,7 +90,7 @@ struct Probe {
 SWIFT
 
 echo "==> build consumer (debug)"
-(cd "$work" && swift build)
+(cd "$work" && swift build -Xswiftc -warnings-as-errors)
 echo "==> run consumer (debug)"
 debug_out="$("$work/.build/debug/probe")"
 echo "$debug_out"
@@ -101,7 +101,7 @@ expect "socket=true" "$debug_out"
 echo "ready: debug drives"
 
 echo "==> build consumer (release)"
-(cd "$work" && swift build -c release)
+(cd "$work" && swift build -c release -Xswiftc -warnings-as-errors)
 echo "==> run consumer (release)"
 release_out="$("$work/.build/release/probe")"
 echo "$release_out"

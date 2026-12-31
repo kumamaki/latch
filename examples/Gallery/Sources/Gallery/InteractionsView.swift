@@ -20,11 +20,10 @@ struct InteractionsTab: View {
         }
         // Journeys stay in the background; only verbs that require the app
         // in front (mouseDragSession, key-window shortcuts) press this first.
-        // NSApp.activate() yields to the frontmost app in a VM; the deprecated
-        // ignoringOtherApps flag is still the forceful path pointer verbs need.
+        // NSApp.activate() is cooperative and yields to the frontmost app in
+        // a VM; activate(ignoringOtherApps: true) stays the forceful path.
         .latch("app.activate", window: "main") {
-            NSRunningApplication.current.activate(
-                options: [.activateAllWindows, .activateIgnoringOtherApps])
+            NSApp.activate(ignoringOtherApps: true)
             NSApp.windows.first {
                 $0.isVisible && $0.identifier?.rawValue.hasPrefix("main") == true
             }?.makeKeyAndOrderFront(nil)

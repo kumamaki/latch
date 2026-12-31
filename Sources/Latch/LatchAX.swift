@@ -1191,16 +1191,16 @@
         @MainActor
         private static func withAccessibilityTree<Result>(_ walk: () -> Result) -> Result {
             let app = NSApplication.shared
-            let attribute = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+            let key = "accessibilityEnhancedUserInterface"
             let alreadyEnabled = safely(false) {
-                (app.accessibilityAttributeValue(attribute) as? Bool) == true
+                (app.value(forKey: key) as? Bool) == true
             }
             guard !alreadyEnabled else {
                 return walk()
             }
-            safely(()) { app.accessibilitySetValue(true, forAttribute: attribute) }
+            safely(()) { app.setValue(true, forKey: key) }
             defer {
-                safely(()) { app.accessibilitySetValue(false, forAttribute: attribute) }
+                safely(()) { app.setValue(false, forKey: key) }
             }
             return walk()
         }
