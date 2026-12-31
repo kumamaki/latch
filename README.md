@@ -59,6 +59,7 @@ examples/Notes/latch.sh wait ax composer.save --enabled
 examples/Notes/latch.sh ax press composer.save
 examples/Notes/latch.sh screenshot main
 examples/Notes/latch.sh screenshot main --frame white --padding 48
+examples/Notes/latch.sh record main --duration 2 --fps 30
 ```
 
 Your app should have the same named command. Put a thin wrapper at
@@ -119,14 +120,17 @@ itself.
   same machine, no network, no Keychain, no pairing UI, no TCC prompt.
 - **One request, one response.** The CLI speaks newline-JSON over the
   socket. Waiting and polling live in the CLI, never in the server.
-- **Screenshots stay in-process.** `ScreenCaptureKit` scoped to
+- **Screenshots and video stay in-process.** `ScreenCaptureKit` scoped to
   `SCShareableContent.currentProcess` on macOS (title bar, toolbar,
   Liquid Glass, and Metal included) and `drawHierarchy` on iOS render
-  this app's own window frames to PNG, or crop to one registered catalog
-  element. Screen Recording permission never comes up. Optional
-  `--frame white|black` adds rounded corners and a matching matte;
-  `--padding <points>` sets its width (32 points by default, 0–256).
-  Padding alone uses white. Plain captures stay unstyled.
+  this app's own window frames to PNG or `.mp4`, or crop to one
+  registered catalog element. Screen Recording permission never comes
+  up. For screenshots, optional `--frame white|black` adds rounded
+  corners and a matching matte; `--padding <points>` sets its width (32
+  points by default, 0–256). Padding alone uses white. Plain captures
+  stay unstyled. For video, `record start` / `record stop` (or
+  `record <window> --duration <seconds>`) encodes H.264 or HEVC `.mp4`
+  clips off the main thread at 1–60 fps.
 - **AX is a probe (macOS).** An unlabeled `ax dump` walks the in-process AX tree
   for orientation. Press, set, and find never fall through to it. A miss
   means register the control. `mouse click` and `mouse drag` are the
@@ -159,7 +163,7 @@ guessing synonyms.
 
 | Piece | Role |
 |---|---|
-| `Latch` Swift package | Host: catalog, DEBUG socket, in-process AX probe, screenshot, SwiftUI `.latch` |
+| `Latch` Swift package | Host: catalog, DEBUG socket, in-process AX probe, screenshot, recording, SwiftUI `.latch` |
 | `cli/latch.sh` | Kernel CLI (newline-JSON over the socket) |
 | `examples/Notes/latch.sh` | Project CLI: execs the kernel client, cd's so `.latch.json` resolves |
 | `skills/` | Agent-agnostic runbooks: setup, register, audit, diagnose, drive |
@@ -168,7 +172,7 @@ guessing synonyms.
 Product verbs (`add-note`, `seed`) stay in your app. The kernel knows
 ping, boot, windows, `ax *` (`ax find <id> --history` returns the values an
 opted-in id published), `mouseClick`, `keyPress`, `mouseDrag`, `mouseDragSession`,
-screenshot, and `render`, and nothing else.
+screenshot, `render`, `recordStart`, and `recordStop`, and nothing else.
 
 ## Quick start
 
@@ -224,9 +228,10 @@ screenshot, and `render`, and nothing else.
    ```
 
 `just demo` launches `examples/Notes`, a one-window host. `just demo
-gallery` launches `examples/Gallery`: two windows, a sheet, an AppKit list
-whose rows recycle, drag and drop, and a custom context menu. For a guided
-install, point your agent at [docs/agent-setup.md](docs/agent-setup.md).
+gallery` launches `examples/Gallery`: two windows, a sheet, recycled
+AppKit rows, drag and drop, a custom context menu, system alerts, and
+live capture and render views. For a guided install, point your agent at
+[docs/agent-setup.md](docs/agent-setup.md).
 
 ## In-app assistants
 
@@ -297,6 +302,7 @@ the spawned process, and `app.isRunning` and
 ~/Library/Application Support/<app>-dev/latch.sock    # 0600, dir 0700
 ~/Library/Application Support/<app>-dev/latch.token   # 0600
 ~/Library/Logs/<app>-dev/latch/<window>-<stamp>.png
+~/Library/Logs/<app>-dev/latch/<window>-<stamp>.mp4
 ```
 
 `<app>` is the slug you pass to `Latch.start(app:)`. The CLI takes
@@ -312,7 +318,7 @@ wrapper, not by pasting that path into every command.
 ## Limits
 
 - macOS 15+, iOS 18+, Swift 6. `just check` runs on every push to `main`, on one macOS machine. Pull requests are not built; run it locally.
-- On iOS Simulator, catalog driving, `screenshot`, and `render` work over the host socket (`--ios`). Unlabeled `ax dump`, `coverage`, `ax dismiss`, `key`, and `mouse *` are macOS-only and fail with `unavailable`. On a physical iOS device, `Latch.start` does not bind a socket; only the in-process catalog runs.
+- On iOS Simulator, catalog driving, `screenshot`, `render`, and `record` work over the host socket (`--ios`). Unlabeled `ax dump`, `coverage`, `ax dismiss`, `key`, and `mouse *` are macOS-only and fail with `unavailable`. On a physical iOS device, `Latch.start` does not bind a socket; only the in-process catalog runs.
 - You register controls by hand. That is deliberate; the catalog is an
   allow-list, and the agent can only touch what you put on it. `latch.sh
   coverage` lists the controls you have not registered yet.
@@ -320,13 +326,15 @@ wrapper, not by pasting that path into every command.
   containers (glass effects) hide their buttons from AX; `unprobed`
   lists the registered ids the probe could not see, and a window where
   it sees nothing fails with `unavailable` instead of reporting a number.
-- Screenshots include the title bar and toolbar. Metal-backed layers
-  may still render blank. Element shots crop the same window bitmap to
-  a registered id's frame, so they do not fix material layers. For
-  SwiftUI `.layerEffect` / `.colorEffect` / `.distortionEffect` shaders,
-  wrap the subtree in `LatchRenderable` (or attach `.latchRenderable`)
-  and use `render <id>` (with optional `--sweep` for a scrubbed
-  contact sheet). AppKit- and UIKit-backed subviews (`NSTextField`,
+- On macOS, `screenshot` and `record` capture through `ScreenCaptureKit`
+  (`SCShareableContent.currentProcess`), so title bars, toolbars, Liquid
+  Glass, and Metal content all composite without Screen Recording
+  permission. The window must be ordered on screen on an awake display.
+  On iOS, `drawHierarchy` may still leave Metal-backed layers blank. For
+  isolated SwiftUI `.layerEffect` / `.colorEffect` / `.distortionEffect`
+  shader checks (and scrubbed contact sheets with `--sweep`), wrap the
+  subtree in `LatchRenderable` (or attach `.latchRenderable`) and use
+  `render <id>`. AppKit- and UIKit-backed subviews (`NSTextField`,
   `UITextField`, scroll views, custom representables) render blank or as
   placeholders in `render`, so `screenshot` stays the tool for
   whole-window chrome.

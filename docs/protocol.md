@@ -92,6 +92,12 @@ scaled to the capture's backing resolution. `--frame` alone uses 32 points
 of padding, while `--padding` alone selects white. Values outside 0–256 or
 non-finite values fail.
 
+For video, the CLI exposes `record start <window> [id] [--fps <1-60>]
+[--scale <0.25-4>] [--codec h264|hevc]`, `record stop`, and
+`record <window> [id] --duration <seconds>` (which runs `recordStart`,
+sleeps in the CLI with `INT`/`TERM`/`EXIT` cleanup, and prints the final
+`recordStop` JSON).
+
 `axPress` and `axSet` refuse when the catalog node is disabled. Find
 and dump still return it. Wire code is `unavailable`; the message names
 the id.

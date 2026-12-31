@@ -91,7 +91,7 @@ System alerts are chrome: `ax dismiss`, not `ax press action-button-1`.
 
 On iOS Simulator (`--ios`), catalog commands (`catalog`, `ax dump --labeled`,
 `ax find`, `ax press`, `ax set`, `ax drag`, `ax drop`, `window show`/`hide`,
-`screenshot`, `render`) work over the host socket. Unlabeled `ax dump`,
+`screenshot`, `render`, `record`) work over the host socket. Unlabeled `ax dump`,
 `coverage`, `ax dismiss`, `key`, and `mouse *` are macOS-only and fail
 with `unavailable`.
 
@@ -149,6 +149,9 @@ bash <latch>/cli/latch.sh --app <app> screenshot main --frame black
 bash <latch>/cli/latch.sh --app <app> screenshot main <id> --padding 48
 bash <latch>/cli/latch.sh --app <app> render <id>
 bash <latch>/cli/latch.sh --app <app> render <id> --sweep 0.4 0.6 6 --scrub <scrub-id>
+bash <latch>/cli/latch.sh --app <app> record start main --fps 30
+bash <latch>/cli/latch.sh --app <app> record stop
+bash <latch>/cli/latch.sh --app <app> record main <id> --duration 2 --fps 20 --codec h264
 ```
 
 `screenshot <window> <id>` crops the window bitmap to that catalog
@@ -161,9 +164,17 @@ Add `--frame white|black` for rounded corners and a matching matte.
 `--padding <points>` controls its width (0–256 points, default 32); using
 padding without `--frame` selects white. Styling also works without an id.
 
-Screenshots skip material layers — Liquid Glass, vibrancy, and
-Metal-backed content may not composite. The response `note` repeats
-this. Verify that UI by eye or via AX, not from the image.
+On macOS, `screenshot` and `record` capture via `ScreenCaptureKit`
+(`SCShareableContent.currentProcess`, no Screen Recording permission),
+including Liquid Glass, vibrancy, and Metal content. The window must be
+ordered on screen on an awake display. On iOS Simulator, `drawHierarchy`
+may leave Metal-backed layers blank; check the response `note` and
+verify Metal UI with `render` or by eye.
+
+Use `record start <window> [id]` and `record stop` to bracket an
+interaction sequence, or `record <window> [id] --duration <seconds>` for
+a timed `.mp4` clip (`--fps 1-60`, `--scale 0.25-4`, `--codec
+h264|hevc`). Wait stays in the CLI and cleans up on `SIGINT`/`SIGTERM`.
 
 For SwiftUI `.layerEffect` / `.colorEffect` / `.distortionEffect` shaders,
 use `render <id>` (on `LatchRenderable` / `.latchRenderable` views) to
