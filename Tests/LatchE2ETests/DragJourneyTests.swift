@@ -6,17 +6,15 @@ import Testing
 
 @Suite(.serialized)
 struct DragJourneyTests {
+    private static func openInteractions(_ app: LatchApp) async throws {
+        try await app.expect("tab.interactions").toAppear(timeout: 15)
+        try await app.press("tab.interactions")
+    }
+
     @Test("drag distance registers and a short drag stays a click")
     func dragJourney() async throws {
-        let journey = try Journey(scenario: "drag-bins")
-        let app = LatchApp(
-            config: LatchApp.Config(
-                executableURL: try Fixture.binary("DragFixture"),
-                slug: "drag-fixture"
-            ),
-            journey: journey
-        )
-        try await app.run { app in
+        try await Fixture.galleryApp(scenario: "drag-bins").run { app in
+            try await Self.openInteractions(app)
             try await app.poll("gesture frame", timeout: 15) { app in
                 guard let raw = try await app.node("gesture.frame")?.value else { return false }
                 return parseFrame(raw) != nil
@@ -46,20 +44,13 @@ struct DragJourneyTests {
         }
     }
 
-    /// `mouseDragSession` moves the real pointer, so the fixture has to be in
+    /// `mouseDragSession` moves the real pointer, so the app has to be in
     /// front. It activates through its own catalog action rather than a
     /// kernel verb.
     @Test("a drag session moves a token")
     func dragSessionJourney() async throws {
-        let journey = try Journey(scenario: "drag-session")
-        let app = LatchApp(
-            config: LatchApp.Config(
-                executableURL: try Fixture.binary("DragFixture"),
-                slug: "drag-fixture"
-            ),
-            journey: journey
-        )
-        try await app.run { app in
+        try await Fixture.galleryApp(scenario: "drag-session").run { app in
+            try await Self.openInteractions(app)
             try await app.poll("bins mounted", timeout: 15) { app in
                 try await app.node("bin.dest") != nil
             }
@@ -81,15 +72,8 @@ struct DragJourneyTests {
 
     @Test("catalog drop moves a token and leaves the pointer alone")
     func dropJourney() async throws {
-        let journey = try Journey(scenario: "drop-bins")
-        let app = LatchApp(
-            config: LatchApp.Config(
-                executableURL: try Fixture.binary("DragFixture"),
-                slug: "drag-fixture"
-            ),
-            journey: journey
-        )
-        try await app.run { app in
+        try await Fixture.galleryApp(scenario: "drop-bins").run { app in
+            try await Self.openInteractions(app)
             try await app.poll("bins mounted", timeout: 15) { app in
                 try await app.node("bin.dest") != nil
             }
@@ -105,15 +89,8 @@ struct DragJourneyTests {
 
     @Test("keyPress fires a window shortcut")
     func keyJourney() async throws {
-        let journey = try Journey(scenario: "key-press")
-        let app = LatchApp(
-            config: LatchApp.Config(
-                executableURL: try Fixture.binary("DragFixture"),
-                slug: "drag-fixture"
-            ),
-            journey: journey
-        )
-        try await app.run { app in
+        try await Fixture.galleryApp(scenario: "key-press").run { app in
+            try await Self.openInteractions(app)
             try await app.poll("chord mounted", timeout: 15) { app in
                 try await app.node("chord.state")?.value == "idle"
             }
@@ -126,29 +103,22 @@ struct DragJourneyTests {
 
     @Test("coverage reports the control nobody registered")
     func coverageJourney() async throws {
-        let journey = try Journey(scenario: "coverage")
-        let app = LatchApp(
-            config: LatchApp.Config(
-                executableURL: try Fixture.binary("DragFixture"),
-                slug: "drag-fixture"
-            ),
-            journey: journey
-        )
-        try await app.run { app in
+        try await Fixture.galleryApp(scenario: "coverage").run { app in
+            try await Self.openInteractions(app)
             try await app.poll("buttons mounted", timeout: 15) { app in
                 try await app.node("flip.slow") != nil
             }
-            // The AX probe can trail the catalog, so wait for it to see all three.
+            // The AX probe can trail the catalog, so wait for it to see all controls.
             var coverage = try await app.coverage(window: "main")
             let deadline = Date().addingTimeInterval(15)
-            while coverage.covered + coverage.uncovered.count < 3, Date() < deadline {
+            while coverage.covered + coverage.uncovered.count < 6, Date() < deadline {
                 try await Task.sleep(for: .milliseconds(200))
                 coverage = try await app.coverage(window: "main")
             }
             #expect(
                 coverage
                     == LatchApp.Coverage(
-                        covered: 2, uncovered: ["button Stray"],
+                        covered: 5, uncovered: ["button Stray"],
                         unprobed: ["app.activate"])
             )
         }

@@ -10,7 +10,10 @@ struct ProcessAndFailureTests {
     private func app(journey: Journey? = nil) throws -> LatchApp {
         LatchApp(
             config: LatchApp.Config(
-                executableURL: try Fixture.binary("DragFixture"), slug: "drag-fixture"),
+                executableURL: try Fixture.appExecutable(
+                    "Gallery", bundleIdentifier: "dev.latch.gallery"),
+                slug: "gallery"
+            ),
             journey: journey)
     }
 
@@ -21,6 +24,9 @@ struct ProcessAndFailureTests {
 
         await #expect(throws: Boom.self) {
             try await app.run { app in
+                try await app.expect("tab.interactions").toAppear(timeout: 15)
+                try await app.press("tab.interactions")
+                try await app.expect("flip.fast").toAppear()
                 try await app.press("flip.fast")
                 throw Boom()
             }
@@ -34,8 +40,9 @@ struct ProcessAndFailureTests {
             report["catalogIds"]?.arrayValue?.contains { $0.stringValue == "flip.state" }
                 == true)
         #expect(
-            report["recentDiffs"]?.arrayValue?.first?.stringValue?.hasPrefix("axPress flip.fast")
-                == true)
+            report["recentDiffs"]?.arrayValue?.contains {
+                $0.stringValue?.hasPrefix("axPress flip.fast") == true
+            } == true)
     }
 
     @Test("failure.json names the last known ids when the app is already gone")

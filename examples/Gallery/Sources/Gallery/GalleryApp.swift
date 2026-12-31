@@ -1,15 +1,15 @@
 import Latch
 import SwiftUI
 
-/// Buildable Latch demo of what Notes leaves out: two windows, a sheet,
-/// an AppKit list whose rows recycle, drag and drop, and a custom
-/// context menu. `just demo gallery` launches it.
+/// Buildable Latch demo and E2E app: two windows, a sheet, recycled AppKit rows,
+/// drag and drop, custom context menu, gestures, alerts, and live capture/render
+/// surfaces. `just demo gallery` launches it.
 @main
 struct GalleryApp: App {
     @State private var model = GalleryModel()
 
     init() {
-        Latch.start(app: "gallery", history: ["menu.flash"])
+        Latch.start(app: "gallery", history: ["menu.flash", "flip."])
     }
 
     var body: some Scene {
@@ -20,7 +20,7 @@ struct GalleryApp: App {
                     NSApp.setActivationPolicy(.regular)
                 }
         }
-        .defaultSize(width: 640, height: 420)
+        .defaultSize(width: 660, height: 460)
         .defaultLaunchBehavior(.presented)
 
         Window("Inspector", id: "inspector") {

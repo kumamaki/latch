@@ -6,6 +6,51 @@ struct GalleryRoot: View {
     @Bindable var model: GalleryModel
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            TabBar(model: model)
+            Divider()
+            Group {
+                switch model.activeTab {
+                case .showcase:
+                    ShowcaseTab(model: model)
+                case .interactions:
+                    InteractionsTab(model: model)
+                case .capture:
+                    CaptureAndAlertsTab(model: model)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .padding(16)
+        .sheet(isPresented: $model.composing) { NewItemSheet(model: model) }
+    }
+}
+
+private struct TabBar: View {
+    @Bindable var model: GalleryModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(GalleryModel.Tab.allCases) { tab in
+                let selected = model.activeTab == tab
+                Button(tab.title) { model.activeTab = tab }
+                    .buttonStyle(.bordered)
+                    .tint(selected ? .accentColor : .secondary)
+                    .latch(
+                        "tab.\(tab.rawValue)",
+                        title: tab.title,
+                        value: selected ? "selected" : "unselected",
+                        window: "main"
+                    ) { model.activeTab = tab }
+            }
+        }
+    }
+}
+
+private struct ShowcaseTab: View {
+    @Bindable var model: GalleryModel
+
+    var body: some View {
         HStack(alignment: .top, spacing: 16) {
             ItemTable(model: model)
                 .frame(width: 220)
@@ -29,8 +74,6 @@ struct GalleryRoot: View {
                 }
             }
         }
-        .padding(16)
-        .sheet(isPresented: $model.composing) { NewItemSheet(model: model) }
     }
 }
 

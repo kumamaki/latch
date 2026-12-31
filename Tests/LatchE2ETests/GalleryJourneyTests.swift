@@ -6,11 +6,7 @@ import Testing
 @Suite(.serialized)
 struct GalleryJourneyTests {
     private static func app(_ scenario: String) throws -> LatchApp {
-        LatchApp(
-            config: LatchApp.Config(
-                executableURL: try Fixture.binary("Gallery"), slug: "gallery"),
-            journey: try Journey(scenario: scenario)
-        )
+        try Fixture.galleryApp(scenario: scenario)
     }
 
     /// The README's demo is this run's `transcript.txt`; `just demo-transcript`
@@ -21,7 +17,10 @@ struct GalleryJourneyTests {
         let journey = try Journey(scenario: "gallery-demo")
         let app = LatchApp(
             config: LatchApp.Config(
-                executableURL: try Fixture.binary("Gallery"), slug: "gallery"),
+                executableURL: try Fixture.appExecutable(
+                    "Gallery", bundleIdentifier: "dev.latch.gallery"),
+                slug: "gallery"
+            ),
             journey: journey
         )
         try await app.run { app in

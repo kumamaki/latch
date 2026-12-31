@@ -3,19 +3,14 @@ import Testing
 
 @testable import LatchE2E
 
-// An extension, not a suite of its own: both journeys launch DragFixture on
-// the same socket slug, so they must run one after the other.
+// An extension, not a suite of its own: journeys launch Gallery on
+// the same socket slug, so they run one after the other.
 extension DragJourneyTests {
     @Test("history keeps a state that lasts 10 ms, through keeps up with a slow one")
     func historyJourney() async throws {
-        let app = LatchApp(
-            config: LatchApp.Config(
-                executableURL: try Fixture.binary("DragFixture"),
-                slug: "drag-fixture"
-            ),
-            journey: try Journey(scenario: "value-history")
-        )
-        try await app.run { app in
+        try await Fixture.galleryApp(scenario: "value-history").run { app in
+            try await app.expect("tab.interactions").toAppear(timeout: 15)
+            try await app.press("tab.interactions")
             try await app.expect("flip.state").toAppear(timeout: 15)
 
             try await app.press("flip.fast")

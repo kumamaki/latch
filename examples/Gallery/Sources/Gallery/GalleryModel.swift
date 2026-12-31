@@ -1,8 +1,25 @@
+import AppKit
 import Observation
 
 @MainActor
 @Observable
 final class GalleryModel {
+    enum Tab: String, CaseIterable, Identifiable {
+        case showcase
+        case interactions
+        case capture
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .showcase: "Showcase"
+            case .interactions: "Interactions"
+            case .capture: "Capture"
+            }
+        }
+    }
+
     struct Item: Identifiable, Hashable {
         let id: Int
         var title: String
@@ -32,6 +49,9 @@ final class GalleryModel {
         MenuRow(id: "archive", title: "Archive"),
     ]
 
+    var activeTab: Tab = .showcase
+
+    // Showcase tab state
     var items = (1...60).map { Item(id: $0, title: "Item \($0)") }
     var selectedID: Int?
     var pinned: [String] = []
@@ -46,6 +66,23 @@ final class GalleryModel {
     @ObservationIgnored var panel: FloatingPanel?
     /// Set by the list view; there is no catalog verb for scrolling.
     @ObservationIgnored var scrollToEnd: () -> Void = {}
+
+    // Interactions tab state
+    var gesture = "0"
+    var gestureFrame = ""
+    var binSource = "token"
+    var binDest = ""
+    var binRow = "idle"
+    var flip = "a"
+    var chord = "idle"
+    var isAppActive = "false"
+
+    // Capture & Alerts tab state
+    var nsAlertOutcome = "idle"
+    var swiftUIAlertPresented = false
+    var swiftUIAlertOutcome = "idle"
+    var captureTick = 0
+    var captureProgress = 0.25
 
     var selectedTitle: String {
         items.first { $0.id == selectedID }?.title ?? "none"
@@ -95,6 +132,47 @@ final class GalleryModel {
             try await Task.sleep(for: .milliseconds(120))
             flash = nil
             menu = .closed
+        }
+    }
+
+    func receiveBinItem(_ item: String) {
+        binDest = item
+        binSource = ""
+    }
+
+    /// Walks `flip` a → b → c, `gap` apart. Each step is its own
+    /// main-actor turn, so a short gap outruns any poll.
+    func runFlip(gap: Duration) {
+        flip = "a"
+        _ = Task {
+            for step in ["b", "c"] {
+                try await Task.sleep(for: gap)
+                flip = step
+            }
+        }
+    }
+
+    func presentNSAlert(in window: NSWindow?) {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = "Failed"
+        alert.informativeText = "Token expired"
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        nsAlertOutcome = "open"
+        alert.beginSheetModal(for: window) { response in
+            MainActor.assumeIsolated {
+                self.nsAlertOutcome = response == .alertFirstButtonReturn ? "ok" : "cancel"
+            }
+        }
+    }
+
+    func pulseCapture() {
+        _ = Task {
+            for _ in 0..<8 {
+                captureTick += 1
+                try? await Task.sleep(for: .milliseconds(45))
+            }
         }
     }
 }

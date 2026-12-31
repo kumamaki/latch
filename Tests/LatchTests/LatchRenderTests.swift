@@ -222,11 +222,9 @@ private final class HostedRenderWindow {
             app.setActivationPolicy(.accessory)
             app.finishLaunching()
         }
-        let window = NSWindow(
-            contentRect: NSRect(x: -20000, y: -20000, width: 240, height: 180),
-            styleMask: [.titled],
-            backing: .buffered,
-            defer: false
+        let window = OffscreenTestWindow(
+            size: NSSize(width: 240, height: 180),
+            styleMask: [.titled]
         )
         window.isReleasedWhenClosed = false
         let hosting = NSHostingView(rootView: rootView)

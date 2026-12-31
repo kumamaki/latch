@@ -10,6 +10,41 @@ public actor LatchApp {
         case white
     }
 
+    public enum RecordCodec: String, Sendable {
+        case h264
+        case hevc
+    }
+
+    public struct ScreenshotCapture: Sendable, Equatable {
+        public let url: URL
+        public let engine: String?
+        public let note: String
+    }
+
+    public struct RecordStartInfo: Sendable, Equatable {
+        public let url: URL
+        public let window: String
+        public let width: Int
+        public let height: Int
+        public let fps: Int
+        public let scale: Double
+        public let codec: String
+        public let engine: String
+    }
+
+    public struct RecordInfo: Sendable, Equatable {
+        public let url: URL
+        public let window: String
+        public let width: Int
+        public let height: Int
+        public let fps: Int
+        public let scale: Double
+        public let codec: String
+        public let frames: Int
+        public let durationMs: Int
+        public let engine: String
+    }
+
     public struct Config: Sendable {
         public var executableURL: URL
         public var slug: String
@@ -382,6 +417,27 @@ public actor LatchApp {
         _ = try await send("windowHide", args: ["window": .string(window)])
     }
 
+    public func dismiss(button: String? = nil) async throws {
+        let args: [String: JSONValue] = button.map { ["button": .string($0)] } ?? [:]
+        try await withDiff(action: "axDismiss", id: button ?? "default") {
+            _ = try await self.send("axDismiss", args: args)
+        }
+    }
+
+    /// Unlabeled in-process AX tree for verifying chrome and system dialogs.
+    public func unlabeledDump(window: String? = nil) async throws -> JSONValue {
+        var args: [String: JSONValue] = ["labeled": .bool(false)]
+        if let window {
+            args["window"] = .string(window)
+        }
+        let data = try await send("axDump", args: args, record: false)
+        guard let root = data["root"] else {
+            throw LatchE2EError.server(
+                code: "protocol", message: "axDump response without root")
+        }
+        return root
+    }
+
     @discardableResult
     public func screenshot(
         window: String = "main",
@@ -389,6 +445,15 @@ public actor LatchApp {
         frame: ScreenshotFrame? = nil,
         padding: Double? = nil
     ) async throws -> URL {
+        try await screenshotCapture(window: window, id: id, frame: frame, padding: padding).url
+    }
+
+    public func screenshotCapture(
+        window: String = "main",
+        id: String? = nil,
+        frame: ScreenshotFrame? = nil,
+        padding: Double? = nil
+    ) async throws -> ScreenshotCapture {
         var args: [String: JSONValue] = ["window": .string(window)]
         if let id {
             args["id"] = .string(id)
@@ -405,7 +470,88 @@ public actor LatchApp {
                 code: "protocol", message: "screenshot response without path")
         }
         let url = URL(fileURLWithPath: path)
-        return try await journey?.recordShot(url) ?? url
+        let recordedURL = try await journey?.recordShot(url) ?? url
+        return ScreenshotCapture(
+            url: recordedURL,
+            engine: data["engine"]?.stringValue,
+            note: data["note"]?.stringValue ?? ""
+        )
+    }
+
+    @discardableResult
+    public func recordStart(
+        window: String = "main",
+        id: String? = nil,
+        fps: Int? = nil,
+        scale: Double? = nil,
+        codec: RecordCodec? = nil
+    ) async throws -> RecordStartInfo {
+        var args: [String: JSONValue] = ["window": .string(window)]
+        if let id {
+            args["id"] = .string(id)
+        }
+        if let fps {
+            args["fps"] = .number(Double(fps))
+        }
+        if let scale {
+            args["scale"] = .number(scale)
+        }
+        if let codec {
+            args["codec"] = .string(codec.rawValue)
+        }
+        let data = try await send("recordStart", args: args)
+        guard let path = data["path"]?.stringValue,
+            let resolvedWindow = data["window"]?.stringValue,
+            let width = data["width"]?.intValue,
+            let height = data["height"]?.intValue,
+            let resolvedFPS = data["fps"]?.intValue,
+            let resolvedScale = data["scale"]?.doubleValue,
+            let resolvedCodec = data["codec"]?.stringValue,
+            let engine = data["engine"]?.stringValue
+        else {
+            throw LatchE2EError.server(
+                code: "protocol", message: "recordStart response missing required fields")
+        }
+        return RecordStartInfo(
+            url: URL(fileURLWithPath: path),
+            window: resolvedWindow,
+            width: width,
+            height: height,
+            fps: resolvedFPS,
+            scale: resolvedScale,
+            codec: resolvedCodec,
+            engine: engine
+        )
+    }
+
+    public func recordStop() async throws -> RecordInfo {
+        let data = try await send("recordStop")
+        guard let path = data["path"]?.stringValue,
+            let resolvedWindow = data["window"]?.stringValue,
+            let width = data["width"]?.intValue,
+            let height = data["height"]?.intValue,
+            let resolvedFPS = data["fps"]?.intValue,
+            let resolvedScale = data["scale"]?.doubleValue,
+            let resolvedCodec = data["codec"]?.stringValue,
+            let frames = data["frames"]?.intValue,
+            let durationMs = data["durationMs"]?.intValue,
+            let engine = data["engine"]?.stringValue
+        else {
+            throw LatchE2EError.server(
+                code: "protocol", message: "recordStop response missing required fields")
+        }
+        return RecordInfo(
+            url: URL(fileURLWithPath: path),
+            window: resolvedWindow,
+            width: width,
+            height: height,
+            fps: resolvedFPS,
+            scale: resolvedScale,
+            codec: resolvedCodec,
+            frames: frames,
+            durationMs: durationMs,
+            engine: engine
+        )
     }
 
     @discardableResult
