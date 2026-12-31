@@ -10,17 +10,17 @@ let package = Package(
     ],
     targets: [
         .target(
+            name: "LatchObjCException",
+            path: "Sources/LatchObjCException"
+        ),
+        .target(
             name: "Latch",
+            dependencies: ["LatchObjCException"],
             path: "Sources/Latch"
         ),
         .target(
             name: "LatchE2E",
             path: "Sources/LatchE2E"
-        ),
-        .executableTarget(
-            name: "DragFixture",
-            dependencies: ["Latch"],
-            path: "Sources/DragFixture"
         ),
         .executableTarget(
             name: "Gallery",
@@ -34,7 +34,7 @@ let package = Package(
         ),
         .testTarget(
             name: "LatchE2ETests",
-            dependencies: ["LatchE2E", "DragFixture", "Gallery"],
+            dependencies: ["LatchE2E", "Gallery"],
             path: "Tests/LatchE2ETests"
         ),
     ],

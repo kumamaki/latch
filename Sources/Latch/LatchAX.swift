@@ -1192,11 +1192,16 @@
         private static func withAccessibilityTree<Result>(_ walk: () -> Result) -> Result {
             let app = NSApplication.shared
             let attribute = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
-            guard (app.accessibilityAttributeValue(attribute) as? Bool) != true else {
+            let alreadyEnabled = safely(false) {
+                (app.accessibilityAttributeValue(attribute) as? Bool) == true
+            }
+            guard !alreadyEnabled else {
                 return walk()
             }
-            app.accessibilitySetValue(true, forAttribute: attribute)
-            defer { app.accessibilitySetValue(false, forAttribute: attribute) }
+            safely(()) { app.accessibilitySetValue(true, forAttribute: attribute) }
+            defer {
+                safely(()) { app.accessibilitySetValue(false, forAttribute: attribute) }
+            }
             return walk()
         }
 
@@ -1500,30 +1505,31 @@
         }
 
         var identifier: String? {
-            let raw: String?
-            switch self {
-            case .window(let window):
-                raw =
-                    nonempty(window.accessibilityIdentifier())
-                    ?? windowIdentifier(window)
-            case .view(let view):
-                raw = nonempty(view.accessibilityIdentifier())
-            case .element(let element):
-                raw = nonempty(element.accessibilityIdentifier())
-            case .object(let object):
-                raw = nonempty(object.ax.accessibilityIdentifier?())
+            safely(nil) {
+                switch self {
+                case .window(let window):
+                    return nonempty(window.accessibilityIdentifier())
+                        ?? windowIdentifier(window)
+                case .view(let view):
+                    return nonempty(view.accessibilityIdentifier())
+                case .element(let element):
+                    return nonempty(element.accessibilityIdentifier())
+                case .object(let object):
+                    return nonempty(object.ax.accessibilityIdentifier?() as? String)
+                }
             }
-            return raw
         }
 
         var roleName: String {
-            let role: NSAccessibility.Role?
-            switch self {
-            case .window(let window): role = window.accessibilityRole()
-            case .view(let view): role = view.accessibilityRole()
-            case .element(let element): role = element.accessibilityRole()
-            case .object(let object):
-                role = object.ax.accessibilityRole?()
+            let role: NSAccessibility.Role? = safely(nil) {
+                switch self {
+                case .window(let window): return window.accessibilityRole()
+                case .view(let view): return view.accessibilityRole()
+                case .element(let element): return element.accessibilityRole()
+                case .object(let object):
+                    return (object.ax.accessibilityRole?() as? String)
+                        .map(NSAccessibility.Role.init(rawValue:))
+                }
             }
             if let role {
                 return axName(role.rawValue)
@@ -1536,13 +1542,15 @@
         }
 
         var subroleName: String? {
-            let subrole: NSAccessibility.Subrole?
-            switch self {
-            case .window(let window): subrole = window.accessibilitySubrole()
-            case .view(let view): subrole = view.accessibilitySubrole()
-            case .element(let element): subrole = element.accessibilitySubrole()
-            case .object(let object):
-                subrole = object.ax.accessibilitySubrole?()
+            let subrole: NSAccessibility.Subrole? = safely(nil) {
+                switch self {
+                case .window(let window): return window.accessibilitySubrole()
+                case .view(let view): return view.accessibilitySubrole()
+                case .element(let element): return element.accessibilitySubrole()
+                case .object(let object):
+                    return (object.ax.accessibilitySubrole?() as? String)
+                        .map(NSAccessibility.Subrole.init(rawValue:))
+                }
             }
             guard let subrole else { return nil }
             let name = axName(subrole.rawValue)
@@ -1550,12 +1558,13 @@
         }
 
         var stringValue: String? {
-            let value: Any?
-            switch self {
-            case .window(let window): value = window.accessibilityValue()
-            case .view(let view): value = view.accessibilityValue()
-            case .element(let element): value = element.accessibilityValue()
-            case .object(let object): value = object.ax.accessibilityValue?()
+            let value: Any? = safely(nil) {
+                switch self {
+                case .window(let window): return window.accessibilityValue()
+                case .view(let view): return view.accessibilityValue()
+                case .element(let element): return element.accessibilityValue()
+                case .object(let object): return object.ax.accessibilityValue?()
+                }
             }
             if let text = value as? String { return nonempty(text) }
             if let number = value as? NSNumber { return number.stringValue }
@@ -1563,75 +1572,85 @@
         }
 
         var title: String? {
-            switch self {
-            case .window(let window):
-                return nonempty(window.accessibilityTitle())
-                    ?? nonempty(window.accessibilityLabel())
-                    ?? nonempty(window.title)
-            case .view(let view):
-                return nonempty(view.accessibilityTitle())
-                    ?? nonempty(view.accessibilityLabel())
-            case .element(let element):
-                return nonempty(element.accessibilityTitle())
-                    ?? nonempty(element.accessibilityLabel())
-            case .object(let object):
-                return nonempty(object.ax.accessibilityTitle?())
-                    ?? nonempty(object.ax.accessibilityLabel?())
+            safely(nil) {
+                switch self {
+                case .window(let window):
+                    return nonempty(window.accessibilityTitle())
+                        ?? nonempty(window.accessibilityLabel())
+                        ?? nonempty(window.title)
+                case .view(let view):
+                    return nonempty(view.accessibilityTitle())
+                        ?? nonempty(view.accessibilityLabel())
+                case .element(let element):
+                    return nonempty(element.accessibilityTitle())
+                        ?? nonempty(element.accessibilityLabel())
+                case .object(let object):
+                    return nonempty(object.ax.accessibilityTitle?() as? String)
+                        ?? nonempty(object.ax.accessibilityLabel?() as? String)
+                }
             }
         }
 
         var isEnabled: Bool {
-            switch self {
-            case .window(let window): return window.isAccessibilityEnabled()
-            case .view(let view): return view.isAccessibilityEnabled()
-            case .element(let element): return element.isAccessibilityEnabled()
-            case .object(let object):
-                return object.ax.isAccessibilityEnabled?() ?? true
+            safely(true) {
+                switch self {
+                case .window(let window): return window.isAccessibilityEnabled()
+                case .view(let view): return view.isAccessibilityEnabled()
+                case .element(let element): return element.isAccessibilityEnabled()
+                case .object(let object):
+                    return object.ax.isAccessibilityEnabled?() ?? true
+                }
             }
         }
 
         var frame: NSRect {
-            switch self {
-            case .window(let window): return window.accessibilityFrame()
-            case .view(let view): return view.accessibilityFrame()
-            case .element(let element): return element.accessibilityFrame()
-            case .object(let object):
-                return object.ax.accessibilityFrame?() ?? .zero
+            safely(.zero) {
+                switch self {
+                case .window(let window): return window.accessibilityFrame()
+                case .view(let view): return view.accessibilityFrame()
+                case .element(let element): return element.accessibilityFrame()
+                case .object(let object):
+                    return object.ax.accessibilityFrame?() ?? .zero
+                }
             }
         }
 
         var parent: Any? {
-            switch self {
-            case .window(let window):
-                return window.accessibilityParent()
-            case .view(let view):
-                return view.accessibilityParent()
-            case .element(let element):
-                return element.accessibilityParent()
-            case .object(let object):
-                return object.ax.accessibilityParent?()
+            safely(nil) {
+                switch self {
+                case .window(let window):
+                    return window.accessibilityParent()
+                case .view(let view):
+                    return view.accessibilityParent()
+                case .element(let element):
+                    return element.accessibilityParent()
+                case .object(let object):
+                    return object.ax.accessibilityParent?()
+                }
             }
         }
 
         var rawChildren: [Any] {
-            switch self {
-            case .window(let window):
-                return window.accessibilityChildren() ?? []
-            case .view(let view):
-                return mergedAXChildren(
-                    view.accessibilityChildren(),
-                    view.ax.accessibilityChildrenInNavigationOrder?()
-                )
-            case .element(let element):
-                return mergedAXChildren(
-                    element.accessibilityChildren(),
-                    element.ax.accessibilityChildrenInNavigationOrder?()
-                )
-            case .object(let object):
-                return mergedAXChildren(
-                    object.ax.accessibilityChildren?(),
-                    object.ax.accessibilityChildrenInNavigationOrder?()
-                )
+            safely([]) {
+                switch self {
+                case .window(let window):
+                    return window.accessibilityChildren() ?? []
+                case .view(let view):
+                    return mergedAXChildren(
+                        view.accessibilityChildren(),
+                        view.ax.accessibilityChildrenInNavigationOrder?() as? [Any]
+                    )
+                case .element(let element):
+                    return mergedAXChildren(
+                        element.accessibilityChildren(),
+                        element.ax.accessibilityChildrenInNavigationOrder?() as? [Any]
+                    )
+                case .object(let object):
+                    return mergedAXChildren(
+                        object.ax.accessibilityChildren?() as? [Any],
+                        object.ax.accessibilityChildrenInNavigationOrder?() as? [Any]
+                    )
+                }
             }
         }
 
@@ -1654,66 +1673,87 @@
         }
 
         var customActions: [NSAccessibilityCustomAction] {
-            switch self {
-            case .window(let window):
-                return window.accessibilityCustomActions() ?? []
-            case .view(let view):
-                return view.accessibilityCustomActions() ?? []
-            case .element(let element):
-                return element.accessibilityCustomActions() ?? []
-            case .object(let object):
-                return object.ax.accessibilityCustomActions?() ?? []
+            safely([]) {
+                switch self {
+                case .window(let window):
+                    return window.accessibilityCustomActions() ?? []
+                case .view(let view):
+                    return view.accessibilityCustomActions() ?? []
+                case .element(let element):
+                    return element.accessibilityCustomActions() ?? []
+                case .object(let object):
+                    return object.ax.accessibilityCustomActions?() as? [NSAccessibilityCustomAction]
+                        ?? []
+                }
             }
         }
 
         func performPress() -> Bool {
-            switch self {
-            case .window(let window): return window.accessibilityPerformPress()
-            case .view(let view): return view.accessibilityPerformPress()
-            case .element(let element): return element.accessibilityPerformPress()
-            case .object(let object):
-                return object.ax.accessibilityPerformPress?() ?? false
+            safely(false) {
+                switch self {
+                case .window(let window): return window.accessibilityPerformPress()
+                case .view(let view): return view.accessibilityPerformPress()
+                case .element(let element): return element.accessibilityPerformPress()
+                case .object(let object):
+                    return object.ax.accessibilityPerformPress?() ?? false
+                }
             }
         }
 
         func performCustomAction() -> Bool {
             customActions.contains { action in
-                action.handler?() == true
+                safely(false) { action.handler?() == true }
             }
         }
 
         func setValue(_ value: String) -> Bool {
-            switch self {
-            case .window(let window):
-                window.setAccessibilityValue(value)
-            case .view(let view):
-                view.setAccessibilityValue(value)
-            case .element(let element):
-                element.setAccessibilityValue(value)
-            case .object(let object):
-                guard object.responds(to: #selector(LatchAXSpeaking.setAccessibilityValue(_:)))
-                else {
-                    return false
+            safely(false) {
+                switch self {
+                case .window(let window):
+                    window.setAccessibilityValue(value)
+                case .view(let view):
+                    view.setAccessibilityValue(value)
+                case .element(let element):
+                    element.setAccessibilityValue(value)
+                case .object(let object):
+                    guard object.responds(to: #selector(LatchAXSpeaking.setAccessibilityValue(_:)))
+                    else {
+                        return false
+                    }
+                    object.ax.setAccessibilityValue?(value)
                 }
-                object.ax.setAccessibilityValue?(value)
+                return true
             }
-            return true
         }
     }
 
+    @_silgen_name("LatchTryObjC")
+    private func latchTryObjC(_ body: @convention(block) () -> Void) -> Bool
+
+    /// Runs an AppKit/SwiftUI accessibility call inside an Objective-C `@try/@catch`
+    /// so an `NSException` cannot unwind past Swift Concurrency and wedge LatchServer.
+    @MainActor
+    private func safely<T>(_ fallback: T, _ body: () -> T) -> T {
+        var result = fallback
+        let succeeded = latchTryObjC {
+            result = body()
+        }
+        return succeeded ? result : fallback
+    }
+
     @objc private protocol LatchAXSpeaking: NSObjectProtocol {
-        @objc optional func accessibilityIdentifier() -> String
-        @objc optional func accessibilityRole() -> NSAccessibility.Role
-        @objc optional func accessibilitySubrole() -> NSAccessibility.Subrole
-        @objc optional func accessibilityValue() -> Any
-        @objc optional func accessibilityTitle() -> String
-        @objc optional func accessibilityLabel() -> String
+        @objc optional func accessibilityIdentifier() -> AnyObject?
+        @objc optional func accessibilityRole() -> AnyObject?
+        @objc optional func accessibilitySubrole() -> AnyObject?
+        @objc optional func accessibilityValue() -> AnyObject?
+        @objc optional func accessibilityTitle() -> AnyObject?
+        @objc optional func accessibilityLabel() -> AnyObject?
         @objc optional func isAccessibilityEnabled() -> Bool
         @objc optional func accessibilityFrame() -> NSRect
-        @objc optional func accessibilityParent() -> Any
-        @objc optional func accessibilityChildren() -> [Any]
-        @objc optional func accessibilityChildrenInNavigationOrder() -> [Any]
-        @objc optional func accessibilityCustomActions() -> [NSAccessibilityCustomAction]
+        @objc optional func accessibilityParent() -> AnyObject?
+        @objc optional func accessibilityChildren() -> AnyObject?
+        @objc optional func accessibilityChildrenInNavigationOrder() -> AnyObject?
+        @objc optional func accessibilityCustomActions() -> AnyObject?
         @objc optional func accessibilityPerformPress() -> Bool
         @objc optional func setAccessibilityValue(_ value: Any)
     }
