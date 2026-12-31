@@ -530,4 +530,38 @@ struct LatchProtocolTests {
         #expect(entries.map { $0["at"] as? Int } == [40, 52])
         #expect(entries.map { $0["value"] as? String } == ["a", "b"])
     }
+
+    @Test("decodes recordStart defaults, options, and recordStop")
+    func recordCommandsDecode() throws {
+        let defaultJSON = Data(
+            #"{"token":"t","command":"recordStart","args":{"window":"main"}}"#.utf8)
+        let defaultRequest = try decoder.decode(LatchRequest.self, from: defaultJSON)
+        guard case .recordStart(let window, let options) = defaultRequest.command else {
+            Issue.record("expected .recordStart, got \(defaultRequest.command)")
+            return
+        }
+        #expect(window == "main")
+        #expect(options == LatchRecordOptions())
+
+        let fullJSON = Data(
+            #"""
+            {"token":"t","command":"recordStart","args":{"window":"main","id":"editor.canvas","fps":15,"scale":1.5,"codec":"hevc"}}
+            """#.utf8)
+        let fullRequest = try decoder.decode(LatchRequest.self, from: fullJSON)
+        guard case .recordStart(let fullWindow, let fullOptions) = fullRequest.command else {
+            Issue.record("expected .recordStart, got \(fullRequest.command)")
+            return
+        }
+        #expect(fullWindow == "main")
+        #expect(
+            fullOptions
+                == LatchRecordOptions(id: "editor.canvas", fps: 15, scale: 1.5, codec: .hevc))
+
+        let stopRequest = try decoder.decode(
+            LatchRequest.self, from: Data(#"{"token":"t","command":"recordStop"}"#.utf8))
+        guard case .recordStop = stopRequest.command else {
+            Issue.record("expected .recordStop, got \(stopRequest.command)")
+            return
+        }
+    }
 }

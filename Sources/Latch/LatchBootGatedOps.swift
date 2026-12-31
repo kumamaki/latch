@@ -107,8 +107,24 @@
             try await inner.screenshot(window: window, options: options)
         }
 
+        func screenshotResult(window: String, options: LatchScreenshotOptions) async throws
+            -> LatchScreenshotResult
+        {
+            try await inner.screenshotResult(window: window, options: options)
+        }
+
         func render(id: String, options: LatchRenderOptions) async throws -> LatchRenderResult {
             try await inner.render(id: id, options: options)
+        }
+
+        func recordStart(window: String, options: LatchRecordOptions) async throws
+            -> LatchRecordStartResult
+        {
+            try await inner.recordStart(window: window, options: options)
+        }
+
+        func recordStop() async throws -> LatchRecordResult {
+            try await inner.recordStop()
         }
     }
 #endif

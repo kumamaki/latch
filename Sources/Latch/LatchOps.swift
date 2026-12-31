@@ -47,6 +47,19 @@ public struct LatchScreenshotOptions: Sendable, Equatable {
     }
 }
 
+/// Metadata returned by `screenshot`.
+public struct LatchScreenshotResult: Sendable, Equatable, Encodable {
+    public let path: String
+    public let engine: String?
+    public let note: String
+
+    public init(path: String, engine: String? = nil, note: String) {
+        self.path = path
+        self.engine = engine
+        self.note = note
+    }
+}
+
 /// Capability the DEBUG Latch socket dispatches against.
 ///
 /// The host app implements this. Kernel verbs live here. Product verbs
@@ -81,7 +94,12 @@ public protocol LatchOpsProviding: AnyObject, Sendable {
     func screenshot(window: String) async throws -> String
     func screenshot(window: String, id: String?) async throws -> String
     func screenshot(window: String, options: LatchScreenshotOptions) async throws -> String
+    func screenshotResult(window: String, options: LatchScreenshotOptions) async throws
+        -> LatchScreenshotResult
     func render(id: String, options: LatchRenderOptions) async throws -> LatchRenderResult
+    func recordStart(window: String, options: LatchRecordOptions) async throws
+        -> LatchRecordStartResult
+    func recordStop() async throws -> LatchRecordResult
 }
 
 extension LatchOpsProviding {
@@ -128,10 +146,34 @@ extension LatchOpsProviding {
         return try await screenshot(window: window, id: options.id)
     }
 
+    /// Existing providers inherit `screenshot(window:options:)` and emit no engine field.
+    public func screenshotResult(window: String, options: LatchScreenshotOptions) async throws
+        -> LatchScreenshotResult
+    {
+        let path = try await screenshot(window: window, options: options)
+        #if DEBUG
+            return LatchScreenshotResult(path: path, note: LatchScreenshot.captureNote)
+        #else
+            return LatchScreenshotResult(path: path, note: "")
+        #endif
+    }
+
     /// Older custom ops providers cannot render subtrees offscreen. Providers
     /// opt in by implementing this verb.
     public func render(id: String, options: LatchRenderOptions) async throws -> LatchRenderResult {
         throw LatchError.actionUnavailable(id: id, action: "render")
+    }
+
+    /// Older custom ops providers cannot record video. Providers opt in by
+    /// implementing `recordStart` and `recordStop`.
+    public func recordStart(window: String, options: LatchRecordOptions) async throws
+        -> LatchRecordStartResult
+    {
+        throw LatchError.actionUnavailable(id: window, action: "recordStart")
+    }
+
+    public func recordStop() async throws -> LatchRecordResult {
+        throw LatchError.actionUnavailable(id: "app", action: "recordStop")
     }
 }
 
@@ -339,23 +381,40 @@ extension LatchOpsProviding {
         }
 
         public func screenshot(window: String) async throws -> String {
-            try LatchScreenshot.capture(windowName: window, app: appName)
+            try await LatchScreenshot.capture(windowName: window, app: appName)
         }
 
         public func screenshot(window: String, id: String?) async throws -> String {
-            try LatchScreenshot.capture(windowName: window, elementID: id, app: appName)
+            try await LatchScreenshot.capture(windowName: window, elementID: id, app: appName)
         }
 
         public func screenshot(window: String, options: LatchScreenshotOptions) async throws
             -> String
         {
-            try LatchScreenshot.capture(windowName: window, options: options, app: appName)
+            try await LatchScreenshot.capture(windowName: window, options: options, app: appName)
+        }
+
+        public func screenshotResult(window: String, options: LatchScreenshotOptions) async throws
+            -> LatchScreenshotResult
+        {
+            try await LatchScreenshot.captureResult(
+                windowName: window, options: options, app: appName)
         }
 
         public func render(id: String, options: LatchRenderOptions) async throws
             -> LatchRenderResult
         {
             try await LatchRender.capture(id: id, options: options, app: appName)
+        }
+
+        public func recordStart(window: String, options: LatchRecordOptions) async throws
+            -> LatchRecordStartResult
+        {
+            try await LatchRecorder.start(windowName: window, options: options, app: appName)
+        }
+
+        public func recordStop() async throws -> LatchRecordResult {
+            try await LatchRecorder.stop()
         }
 
         public static func liveWindows() -> [LatchWindowStatus] {

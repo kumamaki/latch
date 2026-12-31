@@ -61,6 +61,10 @@ Commands:
   render <id> --sweep <from> <to> <steps> --scrub <scrub-id> [--scale <factor>] [--frame white|black] [--padding <points>]
     renders a LatchRenderable SwiftUI subtree via ImageRenderer (includes Metal shaders)
     --sweep steps <scrub-id> across <from>..<to> (2–24 steps) into one contact-sheet PNG
+  record start <window> [id] [--fps <1-60>] [--scale <factor>] [--codec h264|hevc]
+  record stop
+  record <window> [id] --duration <seconds> [--fps <1-60>] [--scale <factor>] [--codec h264|hevc]
+    records a window or element to .mp4 (macOS uses ScreenCaptureKit currentProcess, no permission)
 EOF
     exit 64
 }
@@ -139,6 +143,170 @@ if not math.isfinite(value) or not 0 < value <= 4:
     sys.exit(64)
 print(json.dumps(value))
 PY
+}
+
+json_record_fps() {
+    python3 - "$1" <<'PY'
+import json, sys
+
+try:
+    value = int(sys.argv[1])
+except ValueError:
+    print("error: record fps must be an integer from 1 to 60.", file=sys.stderr)
+    sys.exit(64)
+if not 1 <= value <= 60:
+    print("error: record fps must be an integer from 1 to 60.", file=sys.stderr)
+    sys.exit(64)
+print(json.dumps(value))
+PY
+}
+
+json_record_scale() {
+    python3 - "$1" <<'PY'
+import json, math, sys
+
+try:
+    value = float(sys.argv[1])
+except ValueError:
+    print("error: record scale must be a number from 0.25 to 4.", file=sys.stderr)
+    sys.exit(64)
+if not math.isfinite(value) or not 0.25 <= value <= 4:
+    print("error: record scale must be a number from 0.25 to 4.", file=sys.stderr)
+    sys.exit(64)
+print(json.dumps(value))
+PY
+}
+
+parse_record_duration() {
+    python3 - "$1" <<'PY'
+import math, sys
+
+try:
+    value = float(sys.argv[1])
+except ValueError:
+    print("error: record duration must be a positive number of seconds.", file=sys.stderr)
+    sys.exit(64)
+if not math.isfinite(value) or value <= 0:
+    print("error: record duration must be a positive number of seconds.", file=sys.stderr)
+    sys.exit(64)
+print(value)
+PY
+}
+
+record_command() {
+    [[ $# -ge 1 ]] || usage
+    local mode="timed"
+    case "$1" in
+        stop)
+            shift
+            [[ $# -eq 0 ]] || usage
+            query recordStop
+            return
+            ;;
+        start)
+            mode="start"
+            shift
+            [[ $# -ge 1 ]] || usage
+            ;;
+    esac
+
+    local record_window="$1"
+    shift
+    local record_id=""
+    local record_fps=""
+    local record_scale=""
+    local record_codec=""
+    local record_duration=""
+    local has_id=0
+    local has_fps=0
+    local has_scale=0
+    local has_codec=0
+    local has_duration=0
+
+    if [[ $# -gt 0 && "$1" != --* ]]; then
+        record_id="$1"
+        has_id=1
+        shift
+    fi
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --fps)
+                [[ $# -ge 2 ]] || usage
+                [[ "$has_fps" -eq 0 ]] || usage
+                record_fps="$(json_record_fps "$2")"
+                has_fps=1
+                shift 2
+                ;;
+            --scale)
+                [[ $# -ge 2 ]] || usage
+                [[ "$has_scale" -eq 0 ]] || usage
+                record_scale="$(json_record_scale "$2")"
+                has_scale=1
+                shift 2
+                ;;
+            --codec)
+                [[ $# -ge 2 ]] || usage
+                [[ "$has_codec" -eq 0 ]] || usage
+                case "$2" in
+                    h264|hevc) record_codec="$2" ;;
+                    *) echo "error: record codec must be h264 or hevc." >&2; exit 64 ;;
+                esac
+                has_codec=1
+                shift 2
+                ;;
+            --duration)
+                [[ "$mode" == "timed" ]] || usage
+                [[ $# -ge 2 ]] || usage
+                [[ "$has_duration" -eq 0 ]] || usage
+                record_duration="$(parse_record_duration "$2")"
+                has_duration=1
+                shift 2
+                ;;
+            *) usage ;;
+        esac
+    done
+
+    if [[ "$mode" == "timed" && "$has_duration" -eq 0 ]]; then
+        echo "error: use 'record start <window>', 'record stop', or pass --duration <seconds>." >&2
+        exit 64
+    fi
+
+    local record_args
+    record_args="$(printf '{"window":%s' "$(json_escape "$record_window")")"
+    if [[ "$has_id" -eq 1 ]]; then
+        record_args+=",\"id\":$(json_escape "$record_id")"
+    fi
+    if [[ "$has_fps" -eq 1 ]]; then
+        record_args+=",\"fps\":$record_fps"
+    fi
+    if [[ "$has_scale" -eq 1 ]]; then
+        record_args+=",\"scale\":$record_scale"
+    fi
+    if [[ "$has_codec" -eq 1 ]]; then
+        record_args+=",\"codec\":$(json_escape "$record_codec")"
+    fi
+    record_args+="}"
+
+    if [[ "$mode" == "start" ]]; then
+        query recordStart "$record_args"
+        return
+    fi
+
+    query recordStart "$record_args" >/dev/null
+    local recording_active=1
+    # shellcheck disable=SC2329 # invoked via trap
+    cleanup_timed_record() {
+        if [[ "$recording_active" -eq 1 ]]; then
+            recording_active=0
+            round_trip recordStop >/dev/null 2>&1 || true
+        fi
+    }
+    trap cleanup_timed_record INT TERM EXIT
+    python3 -c 'import sys, time; time.sleep(float(sys.argv[1]))' "$record_duration"
+    recording_active=0
+    trap - INT TERM EXIT
+    query recordStop
 }
 
 json_render_sweep() {
@@ -269,7 +437,8 @@ round_trip() {
         payload=$(printf '{"token":%s,"command":%s}' \
             "$(json_escape "$token")" "$(json_escape "$command")")
     fi
-    printf '%s\n' "$payload" | nc -U "$socket_path"
+    local timeout="${LATCH_SOCKET_TIMEOUT:-30}"
+    printf '%s\n' "$payload" | nc -w "$timeout" -U "$socket_path"
 }
 
 print_or_fail() {
@@ -277,6 +446,9 @@ print_or_fail() {
     python3 - "$response" <<'PY'
 import json, sys
 raw = sys.argv[1]
+if not raw.strip():
+    print("ipc: no response from Latch socket (timed out or connection closed)", file=sys.stderr)
+    sys.exit(1)
 try:
     envelope = json.loads(raw)
 except json.JSONDecodeError:
@@ -1077,6 +1249,9 @@ case "$command" in
         fi
         render_args+="}"
         query render "$render_args"
+        ;;
+    record)
+        record_command "$@"
         ;;
     *) usage ;;
 esac

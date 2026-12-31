@@ -422,7 +422,7 @@ struct LatchCatalogTests {
         #expect(LatchAX.catalogName(from: "window.fetchBox") == "fetchBox")
     }
 
-    @Test("screenshot crops and frames a registered element")
+    @Test("screenshot crop geometry, matte framing, and rapid timestamps")
     @MainActor
     func screenshotElementCrop() throws {
         let name = uniqueWindowName()
@@ -442,28 +442,29 @@ struct LatchCatalogTests {
             host: fixture.window)
         defer { LatchCatalog.unregister(id: "\(name).target", token: token) }
 
-        let path = try LatchScreenshot.capture(
-            windowName: name, elementID: "\(name).target", app: "latch-test")
-        defer { try? FileManager.default.removeItem(atPath: path) }
-        #expect(URL(fileURLWithPath: path).lastPathComponent.contains(".target-"))
+        let cropRect = try LatchScreenshot.topLeftWindowRect(
+            for: "\(name).target", in: fixture.window, windowName: name)
+        #expect(abs(cropRect.width - 64) <= 1)
+        #expect(abs(cropRect.height - 40) <= 1)
+        #expect(cropRect.minX >= 23 && cropRect.minX <= 25)
 
-        let data = try Data(contentsOf: URL(fileURLWithPath: path))
-        let rep = try #require(NSBitmapImageRep(data: data))
-        let scale = fixture.window.backingScaleFactor
-        #expect(abs(CGFloat(rep.pixelsWide) - 64 * scale) <= 1)
-        #expect(abs(CGFloat(rep.pixelsHigh) - 40 * scale) <= 1)
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        let context = try #require(
+            CGContext(
+                data: nil, width: 128, height: 80, bitsPerComponent: 8, bytesPerRow: 0,
+                space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(red: 0.2, green: 0.5, blue: 0.8, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 128, height: 80))
+        let source = try #require(context.makeImage())
 
-        let framedPath = try LatchScreenshot.capture(
-            windowName: name,
-            options: LatchScreenshotOptions(
-                id: "\(name).target",
-                presentation: LatchScreenshotPresentation(frameColor: .black, padding: 8)),
-            app: "latch-test")
-        defer { try? FileManager.default.removeItem(atPath: framedPath) }
-        let framedData = try Data(contentsOf: URL(fileURLWithPath: framedPath))
+        let framed = try LatchScreenshot.framedImage(
+            source,
+            presentation: LatchScreenshotPresentation(frameColor: .black, padding: 8),
+            backingScale: 2)
+        let framedData = try LatchScreenshot.pngData(from: framed)
         let framedRep = try #require(NSBitmapImageRep(data: framedData))
-        #expect(abs(CGFloat(framedRep.pixelsWide) - (64 + 16) * scale) <= 1)
-        #expect(abs(CGFloat(framedRep.pixelsHigh) - (40 + 16) * scale) <= 1)
+        #expect(framedRep.pixelsWide == 128 + 32)
+        #expect(framedRep.pixelsHigh == 80 + 32)
 
         let mattePixel = try #require(
             framedRep.colorAt(x: framedRep.pixelsWide / 2, y: 0))
@@ -471,6 +472,8 @@ struct LatchCatalogTests {
         #expect(mattePixel.alphaComponent > 0.99)
         #expect(mattePixel.redComponent < 0.01)
         #expect(outerCorner.alphaComponent < 0.01)
+
+        #expect(LatchScreenshot.uniqueTimestamp() != LatchScreenshot.uniqueTimestamp())
     }
 
     @Test("LatchButton's press runs its action; disabled refuses the press")
@@ -504,7 +507,7 @@ struct LatchCatalogTests {
         #expect(presses == 1)
     }
 
-    @Test("screenshot uses the catalog frame when AX has no id")
+    @Test("screenshot crop uses the catalog frame when AX has no id")
     @MainActor
     func screenshotCatalogFrame() throws {
         let name = uniqueWindowName()
@@ -523,17 +526,13 @@ struct LatchCatalogTests {
         host.layoutSubtreeIfNeeded()
         fixture.window.displayIfNeeded()
 
-        let path = try LatchScreenshot.capture(
-            windowName: name, elementID: id, app: "latch-test")
-        defer { try? FileManager.default.removeItem(atPath: path) }
-        let data = try Data(contentsOf: URL(fileURLWithPath: path))
-        let rep = try #require(NSBitmapImageRep(data: data))
-        let scale = fixture.window.backingScaleFactor
-        #expect(abs(CGFloat(rep.pixelsWide) - size.width * scale) <= 1)
-        #expect(abs(CGFloat(rep.pixelsHigh) - size.height * scale) <= 1)
+        let cropRect = try LatchScreenshot.topLeftWindowRect(
+            for: id, in: fixture.window, windowName: name)
+        #expect(abs(cropRect.width - size.width) <= 1)
+        #expect(abs(cropRect.height - size.height) <= 1)
     }
 
-    @Test("screenshot uses the frame from the exact named window")
+    @Test("screenshot crop uses the frame from the exact named window")
     @MainActor
     func screenshotExactWindowFrame() throws {
         let name = uniqueWindowName()
@@ -567,25 +566,22 @@ struct LatchCatalogTests {
             content.addSubview(view)
             LatchCatalog.setFrameSource(id: id, token: token, view: view)
         }
-        let path = try LatchScreenshot.capture(
-            windowName: "\(name)-AppWindow-2", elementID: id, app: "latch-test")
-        defer { try? FileManager.default.removeItem(atPath: path) }
-        let data = try Data(contentsOf: URL(fileURLWithPath: path))
-        let rep = try #require(NSBitmapImageRep(data: data))
-        let scale = second.window.backingScaleFactor
-        #expect(abs(CGFloat(rep.pixelsWide) - 32 * scale) <= 1)
-        #expect(abs(CGFloat(rep.pixelsHigh) - 20 * scale) <= 1)
+        let targetWindow = try #require(LatchAX.preferredWindow(named: "\(name)-AppWindow-2"))
+        let cropRect = try LatchScreenshot.topLeftWindowRect(
+            for: id, in: targetWindow, windowName: "\(name)-AppWindow-2")
+        #expect(abs(cropRect.width - 32) <= 1)
+        #expect(abs(cropRect.height - 20) <= 1)
     }
 
     @Test("screenshot of an unregistered element names the miss")
     @MainActor
-    func screenshotElementMiss() throws {
+    func screenshotElementMiss() async throws {
         let name = uniqueWindowName()
         let fixture = NamedWindowFixture(name: name)
         defer { fixture.close() }
 
         do {
-            _ = try LatchScreenshot.capture(
+            _ = try await LatchScreenshot.capture(
                 windowName: name, elementID: "\(name).missing", app: "latch-test")
             Issue.record("expected elementNotFound")
         } catch let error as LatchError {
@@ -599,7 +595,7 @@ struct LatchCatalogTests {
 
     @Test("a second instance keeps its own name")
     @MainActor
-    func secondInstanceIsListedAndDoesNotStealTheScreen() throws {
+    func secondInstanceIsListedAndDoesNotStealTheScreen() async throws {
         let name = uniqueWindowName()
         let onScreen = NamedWindowFixture(name: name)
         let spawned = NamedWindowFixture(name: name, orderFront: false)
@@ -610,8 +606,6 @@ struct LatchCatalogTests {
         }
 
         #expect(LatchAX.preferredWindow(named: name) === onScreen.window)
-        let path = try LatchScreenshot.capture(windowName: name, app: "latch-test")
-        #expect(FileManager.default.fileExists(atPath: path))
 
         var kept = "filled"
         var empty = ""
@@ -1410,11 +1404,9 @@ private final class NamedWindowFixture {
             app.finishLaunching()
         }
         self.name = name
-        let window = NSWindow(
-            contentRect: offscreenRect(width: 200, height: 120),
-            styleMask: [.titled, .closable, .miniaturizable],
-            backing: .buffered,
-            defer: false
+        let window = OffscreenTestWindow(
+            size: NSSize(width: 200, height: 120),
+            styleMask: [.titled, .closable, .miniaturizable]
         )
         window.identifier = NSUserInterfaceItemIdentifier(name)
         window.title = name
@@ -1430,10 +1422,4 @@ private final class NamedWindowFixture {
         window.orderOut(nil)
         window.close()
     }
-}
-
-/// Parked past every display edge: window ops and `cacheDisplay` screenshots
-/// work on ordered windows, but a unit test must never cover the user's screen.
-private func offscreenRect(width: CGFloat, height: CGFloat) -> NSRect {
-    NSRect(x: -20000, y: -20000, width: width, height: height)
 }

@@ -214,10 +214,15 @@
                     window: window, x: x, y: y, toWindow: toWindow, toX: toX, toY: toY)
                 return .success()
             case .screenshot(let window, let options):
-                let path = try await ops.screenshot(window: window, options: options)
-                return .success(.screenshot(path: path, note: LatchScreenshot.captureNote))
+                return .success(
+                    .screenshot(try await ops.screenshotResult(window: window, options: options)))
             case .render(let id, let options):
                 return .success(.render(try await ops.render(id: id, options: options)))
+            case .recordStart(let window, let options):
+                return .success(
+                    .recordStart(try await ops.recordStart(window: window, options: options)))
+            case .recordStop:
+                return .success(.recordStop(try await ops.recordStop()))
             }
         }
 
@@ -251,6 +256,7 @@
             case .invalidValue:
                 return .protocol
             case .windowNotVisible, .windowEmpty, .screenshotFailed, .renderFailed,
+                .recordingFailed, .recordingInProgress, .notRecording,
                 .actionUnavailable, .disabled, .coreNotReady, .opsUnavailable, .historyNotRecorded:
                 return .unavailable
             default:

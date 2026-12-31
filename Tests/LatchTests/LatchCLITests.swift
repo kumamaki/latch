@@ -1,5 +1,7 @@
+import Darwin
 import Foundation
 import Testing
+import os
 
 @testable import Latch
 
@@ -446,6 +448,103 @@ struct LatchCLITests {
             "--sweep", "0", "1", "1", "--scrub", "showroom.scrub",
         ])
         #expect(badSteps.status == 64)
+    }
+
+    @Test("round_trip times out cleanly when the socket accepts but never replies")
+    @MainActor
+    func roundTripHonorsSocketTimeout() throws {
+        let app = uniqueApp()
+        let dataDirectory = try LatchPaths.directory(app: app)
+        try FileManager.default.createDirectory(
+            at: dataDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dataDirectory) }
+
+        let tokenURL = try LatchPaths.tokenFile(app: app)
+        _ = try LatchToken.loadOrGenerate(at: tokenURL)
+        let socketURL = try LatchPaths.socket(app: app)
+
+        let unix = UnixSocketServer()
+        let listenFD = try unix.createListenSocket(at: socketURL.path)
+        let acceptedFDs = OSAllocatedUnfairLock<[Int32]>(initialState: [])
+        let acceptQueue = DispatchQueue(label: "latch.test.silent-socket")
+        let source = unix.runAcceptLoop(
+            fd: listenFD,
+            queue: acceptQueue,
+            socketPath: socketURL.path,
+            onAccept: { clientFD in
+                acceptedFDs.withLock { $0.append(clientFD) }
+            },
+            onFatalAcceptError: { _ in }
+        )
+        defer {
+            source.cancel()
+            acceptQueue.sync {
+                acceptedFDs.withLock { fds in
+                    for fd in fds { Darwin.close(fd) }
+                    fds.removeAll()
+                }
+            }
+        }
+
+        let start = Date()
+        let result = try runCLI(
+            arguments: ["--app", app, "ping"],
+            environment: ["LATCH_SOCKET_TIMEOUT": "1"]
+        )
+        let elapsed = Date().timeIntervalSince(start)
+        #expect(result.status == 1)
+        #expect(result.stderr.contains("ipc: no response"))
+        #expect(elapsed < 5)
+    }
+
+    @Test("record start, stop, timed duration, and validation errors")
+    func recordCLI() async throws {
+        let app = uniqueApp()
+        let (server, ops, dataDirectory) = try await startServer(app: app)
+        defer {
+            Task { await server.stop() }
+            try? FileManager.default.removeItem(at: dataDirectory)
+        }
+
+        try withExtendedLifetime(ops) {
+            let started = try runCLI(
+                arguments: [
+                    "--app", app, "record", "start", "main", "editor.title",
+                    "--fps", "15", "--scale", "1", "--codec", "hevc",
+                ]
+            )
+            #expect(started.status == 0)
+            let startJSON = try #require(parseJSON(started.stdout))
+            #expect(startJSON["fps"] as? Int == 15)
+            #expect(startJSON["codec"] as? String == "hevc")
+
+            let stopped = try runCLI(arguments: ["--app", app, "record", "stop"])
+            #expect(stopped.status == 0)
+            let stopJSON = try #require(parseJSON(stopped.stdout))
+            #expect(stopJSON["frames"] as? Int == 48)
+
+            let timed = try runCLI(
+                arguments: ["--app", app, "record", "main", "--duration", "0.05", "--fps", "20"]
+            )
+            #expect(timed.status == 0)
+            let timedJSON = try #require(parseJSON(timed.stdout))
+            #expect(timedJSON["path"] as? String == "/tmp/main.mp4")
+            #expect(timedJSON["fps"] as? Int == 20)
+
+            for invalidArgs in [
+                ["--app", app, "record", "main"],
+                ["--app", app, "record", "start", "main", "--fps", "0"],
+                ["--app", app, "record", "start", "main", "--fps", "61"],
+                ["--app", app, "record", "start", "main", "--scale", "0.1"],
+                ["--app", app, "record", "start", "main", "--codec", "vp9"],
+                ["--app", app, "record", "main", "--duration", "0"],
+                ["--app", app, "record", "start", "main", "--duration", "1"],
+            ] {
+                let bad = try runCLI(arguments: invalidArgs)
+                #expect(bad.status == 64)
+            }
+        }
+        #expect(await ops.recordStopCount == 2)
     }
 
     private func uniqueApp() -> String {

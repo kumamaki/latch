@@ -80,9 +80,12 @@ instead of the value, the control is not registered as a field.
 
 ## Screenshot
 
-`cacheDisplay` on this app's window frame (title bar and toolbar
-included), or cropped to one registered element's visible area with
-`screenshot <window> <id>`. Add `--frame white|black` and optionally
-`--padding <points>` (default 32; range 0–256) for rounded corners and a
-matching matte. Metal layers may come back blank. Catalog frames stay 0.
-That is not a Latch outage.
+Captures this app's own window via `ScreenCaptureKit`
+(`SCShareableContent.currentProcess`, no Screen Recording permission;
+title bar, toolbar, Liquid Glass, and Metal included) on macOS or
+`drawHierarchy` on iOS, or crops to one registered element's visible
+area with `screenshot <window> <id>`. Add `--frame white|black` and
+optionally `--padding <points>` (default 32; range 0–256) for rounded
+corners and a matching matte. On macOS the window must be ordered on
+screen on an awake display. Catalog frames stay 0. That is not a Latch
+outage.

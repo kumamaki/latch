@@ -88,6 +88,7 @@ public enum Latch {
     /// Stop the socket. Safe to call when Latch never started.
     public static func stop() {
         #if DEBUG
+            LatchRecorder.cancel()
             socketPhase = .idle
             let server = self.server
             self.server = nil

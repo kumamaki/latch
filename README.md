@@ -119,9 +119,10 @@ itself.
   same machine, no network, no Keychain, no pairing UI, no TCC prompt.
 - **One request, one response.** The CLI speaks newline-JSON over the
   socket. Waiting and polling live in the CLI, never in the server.
-- **Screenshots stay in-process.** `cacheDisplay` on macOS (title bar and
-  toolbar included) and `drawHierarchy` on iOS render this app's own
-  window frames to PNG, or crop that bitmap to one registered catalog
+- **Screenshots stay in-process.** `ScreenCaptureKit` scoped to
+  `SCShareableContent.currentProcess` on macOS (title bar, toolbar,
+  Liquid Glass, and Metal included) and `drawHierarchy` on iOS render
+  this app's own window frames to PNG, or crop to one registered catalog
   element. Screen Recording permission never comes up. Optional
   `--frame white|black` adds rounded corners and a matching matte;
   `--padding <points>` sets its width (32 points by default, 0–256).

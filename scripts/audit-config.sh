@@ -9,7 +9,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-impl='Latch\.(LatchServer|UnixSocketServer|LatchAX|LatchScreenshot|LatchRender|LatchToken|LatchPaths|LatchCatalogDump|LatchBootGatedOps|LatchSocketPhase|LatchValueHistory|LatchHistoryReply|LatchUIWindowRegistry|LatchPNG)(\.| |$)'
+impl='Latch\.(LatchServer|UnixSocketServer|LatchAX|LatchScreenshot|LatchRender|LatchRecorder|LatchVideoWriter|LatchToken|LatchPaths|LatchCatalogDump|LatchBootGatedOps|LatchSocketPhase|LatchValueHistory|LatchHistoryReply|LatchUIWindowRegistry|LatchPNG)(\.| |$)'
 
 impl_count() {
     nm "$@" | xcrun swift-demangle | grep -cE "$impl" || true
@@ -104,6 +104,8 @@ func calls() {
     _ = Latch.updates()
     let _: (any LatchOpsProviding)? = nil
     _ = LatchCatalog.formatBool(true)
+    _ = LatchScreenshotResult(path: "", note: "")
+    _ = LatchRecordOptions(fps: 30, codec: .h264)
     _ = \EnvironmentValues.isLatchRendering
 }
 SWIFT
@@ -116,6 +118,7 @@ let _ = LatchPaths.self
 let _ = LatchToken.self
 let _ = LatchDefaultOps.self
 let _ = LatchServer.self
+let _ = LatchRecorder.self
 SWIFT
 
 debug_modules="$(module_dir "$debug_bin")"

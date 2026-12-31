@@ -20,6 +20,9 @@ public enum LatchError: Error, Sendable, CustomStringConvertible {
     case windowEmpty(name: String)
     case screenshotFailed(reason: String)
     case renderFailed(reason: String)
+    case recordingFailed(reason: String)
+    case recordingInProgress
+    case notRecording
     case elementNotFound(id: String, nearby: [String] = [])
     case noSystemDialog
     case dialogButtonNotFound(wanted: String?, available: [String])
@@ -72,6 +75,12 @@ public enum LatchError: Error, Sendable, CustomStringConvertible {
             return "Screenshot failed: \(reason)."
         case .renderFailed(let reason):
             return "Render failed: \(reason)."
+        case .recordingFailed(let reason):
+            return "Recording failed: \(reason)."
+        case .recordingInProgress:
+            return "A recording is already in progress. Call recordStop before starting another."
+        case .notRecording:
+            return "No recording is in progress."
         case .elementNotFound(let id, let nearby):
             return LatchCatalog.notFoundMessage(id: id, nearby: nearby)
         case .noSystemDialog:

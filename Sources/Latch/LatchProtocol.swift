@@ -49,6 +49,8 @@ import Foundation
             toWindow: String?, toX: Double, toY: Double, allowIntrusiveMouseTakeover: Bool)
         case screenshot(window: String, options: LatchScreenshotOptions)
         case render(id: String, options: LatchRenderOptions)
+        case recordStart(window: String, options: LatchRecordOptions)
+        case recordStop
 
         fileprivate static func decode(
             name: String,
@@ -132,6 +134,11 @@ import Foundation
             case "render":
                 let args = try container.decode(RenderArgs.self, forKey: .args)
                 return .render(id: args.id, options: args.options)
+            case "recordStart":
+                let args = try container.decode(RecordStartArgs.self, forKey: .args)
+                return .recordStart(window: args.window, options: args.options)
+            case "recordStop":
+                return .recordStop
             default:
                 throw LatchError.unknownCommand(name: name)
             }
@@ -168,6 +175,23 @@ import Foundation
                     presentation: LatchScreenshotPresentation.resolved(
                         frame: frame, padding: padding),
                     sweep: sweep
+                )
+            }
+        }
+
+        private struct RecordStartArgs: Decodable {
+            let window: String
+            let id: String?
+            let fps: Int?
+            let scale: Double?
+            let codec: LatchRecordCodec?
+
+            var options: LatchRecordOptions {
+                LatchRecordOptions(
+                    id: id,
+                    fps: fps ?? LatchRecordOptions.defaultFPS,
+                    scale: scale,
+                    codec: codec ?? .h264
                 )
             }
         }
@@ -286,8 +310,10 @@ import Foundation
         case axTree(root: LatchAXNode)
         case axNode(LatchAXNode, history: LatchHistoryReply?)
         case coverage(LatchCoverageReply)
-        case screenshot(path: String, note: String)
+        case screenshot(LatchScreenshotResult)
         case render(LatchRenderResult)
+        case recordStart(LatchRecordStartResult)
+        case recordStop(LatchRecordResult)
 
         func encode(to encoder: Encoder) throws {
             switch self {
@@ -316,11 +342,13 @@ import Foundation
                 try container.encodeIfPresent(history, forKey: .history)
             case .coverage(let reply):
                 try reply.encode(to: encoder)
-            case .screenshot(let path, let note):
-                var container = encoder.container(keyedBy: ScreenshotKeys.self)
-                try container.encode(path, forKey: .path)
-                try container.encode(note, forKey: .note)
+            case .screenshot(let result):
+                try result.encode(to: encoder)
             case .render(let result):
+                try result.encode(to: encoder)
+            case .recordStart(let result):
+                try result.encode(to: encoder)
+            case .recordStop(let result):
                 try result.encode(to: encoder)
             }
         }
@@ -332,7 +360,6 @@ import Foundation
         private enum WindowsKeys: String, CodingKey { case items }
         private enum TreeKeys: String, CodingKey { case root }
         private enum NodeKeys: String, CodingKey { case node, history }
-        private enum ScreenshotKeys: String, CodingKey { case path, note }
     }
 #endif
 

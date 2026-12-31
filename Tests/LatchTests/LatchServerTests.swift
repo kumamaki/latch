@@ -72,8 +72,7 @@ struct LatchServerTests {
         #expect(data["path"] as? String == "/tmp/main.png")
         #expect(
             data["note"] as? String
-                == "Material layers (Liquid Glass, vibrancy) and Metal-backed content "
-                + "may not composite in this capture; verify that UI by eye or via AX."
+                == "Captured in-process via ScreenCaptureKit (currentProcess) with no Screen Recording permission."
         )
         #expect(await ops.screenshotWindows == ["main"])
         #expect(await ops.screenshotIDs == [nil])
@@ -98,6 +97,59 @@ struct LatchServerTests {
         #expect(json["ok"] as? Bool == true)
         #expect(await ops.screenshotWindows == ["main"])
         #expect(await ops.screenshotIDs == ["note.row"])
+    }
+
+    @Test("recordStart and recordStop round-trip options, metadata, and state errors")
+    func recordRoundTrip() async throws {
+        let ops = FakeLatchOps()
+        let (server, socketURL, token) = try await Self.makeServer(ops: ops)
+        defer {
+            Task { await server.stop() }
+            try? FileManager.default.removeItem(at: socketURL)
+        }
+
+        let startResponse = try Self.roundTrip(
+            socketPath: socketURL.path,
+            request:
+                #"{"token":"\#(token)","command":"recordStart","args":{"window":"main","id":"editor.title","fps":24,"scale":1,"codec":"hevc"}}"#
+        )
+        let startJSON = try #require(Self.parse(startResponse))
+        #expect(startJSON["ok"] as? Bool == true)
+        let startData = try #require(startJSON["data"] as? [String: Any])
+        #expect(startData["path"] as? String == "/tmp/main.mp4")
+        #expect(startData["fps"] as? Int == 24)
+        #expect(startData["codec"] as? String == "hevc")
+        let recordedStart = try #require(await ops.lastRecordStart)
+        #expect(recordedStart.window == "main")
+        #expect(
+            recordedStart.options
+                == LatchRecordOptions(id: "editor.title", fps: 24, scale: 1, codec: .hevc))
+
+        await ops.setRecordStartError(.recordingInProgress)
+        let busyResponse = try Self.roundTrip(
+            socketPath: socketURL.path,
+            request: #"{"token":"\#(token)","command":"recordStart","args":{"window":"main"}}"#
+        )
+        let busyError = try #require(Self.parse(busyResponse)?["error"] as? [String: Any])
+        #expect(busyError["code"] as? String == "unavailable")
+
+        let stopResponse = try Self.roundTrip(
+            socketPath: socketURL.path,
+            request: #"{"token":"\#(token)","command":"recordStop"}"#
+        )
+        let stopJSON = try #require(Self.parse(stopResponse))
+        #expect(stopJSON["ok"] as? Bool == true)
+        let stopData = try #require(stopJSON["data"] as? [String: Any])
+        #expect(stopData["frames"] as? Int == 48)
+        #expect(stopData["durationMs"] as? Int == 2000)
+
+        await ops.setRecordStopError(.notRecording)
+        let idleResponse = try Self.roundTrip(
+            socketPath: socketURL.path,
+            request: #"{"token":"\#(token)","command":"recordStop"}"#
+        )
+        let idleError = try #require(Self.parse(idleResponse)?["error"] as? [String: Any])
+        #expect(idleError["code"] as? String == "unavailable")
     }
 
     @Test("render forwards options and returns render metadata")
@@ -480,6 +532,10 @@ actor FakeLatchOps: LatchOpsProviding {
         note: LatchRender.renderNote)
     var renderError: LatchError?
     var lastRender: (id: String, options: LatchRenderOptions)?
+    var lastRecordStart: (window: String, options: LatchRecordOptions)?
+    var recordStartError: LatchError?
+    var recordStopError: LatchError?
+    var recordStopCount = 0
     var dumpCalls: [(window: String?, labeled: Bool)] = []
     var bootState = "ready"
     var windowItems = [
@@ -519,6 +575,8 @@ actor FakeLatchOps: LatchOpsProviding {
     func setDismissError(_ error: LatchError?) { dismissError = error }
     func setRenderResult(_ result: LatchRenderResult) { renderResult = result }
     func setRenderError(_ error: LatchError?) { renderError = error }
+    func setRecordStartError(_ error: LatchError?) { recordStartError = error }
+    func setRecordStopError(_ error: LatchError?) { recordStopError = error }
 
     func queryBoot() async -> String { bootState }
     func queryWindows() async -> [LatchWindowStatus] { windowItems }
@@ -591,6 +649,43 @@ actor FakeLatchOps: LatchOpsProviding {
         lastRender = (id, options)
         if let renderError { throw renderError }
         return renderResult
+    }
+
+    func recordStart(window: String, options: LatchRecordOptions) async throws
+        -> LatchRecordStartResult
+    {
+        if let recordStartError { throw recordStartError }
+        lastRecordStart = (window, options)
+        return LatchRecordStartResult(
+            path: "/tmp/\(window).mp4",
+            window: window,
+            width: 1280,
+            height: 720,
+            fps: options.fps,
+            scale: options.scale ?? 2,
+            codec: options.codec,
+            engine: LatchRecorder.engineName,
+            note: LatchRecorder.recordNote
+        )
+    }
+
+    func recordStop() async throws -> LatchRecordResult {
+        if let recordStopError { throw recordStopError }
+        recordStopCount += 1
+        let start = lastRecordStart
+        return LatchRecordResult(
+            path: "/tmp/\(start?.window ?? "main").mp4",
+            window: start?.window ?? "main",
+            width: 1280,
+            height: 720,
+            fps: start?.options.fps ?? LatchRecordOptions.defaultFPS,
+            scale: start?.options.scale ?? 2,
+            codec: start?.options.codec ?? .h264,
+            frames: 48,
+            durationMs: 2000,
+            engine: LatchRecorder.engineName,
+            note: LatchRecorder.recordNote
+        )
     }
 }
 
