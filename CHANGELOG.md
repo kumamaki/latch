@@ -4,6 +4,55 @@ All notable changes to Latch live here.
 
 ## Unreleased
 
+### Breaking
+
+- `LatchScreenshot.capture(...)` overloads are now `async throws`, and
+  `LatchScreenshot.captureResult(...)` returns `LatchScreenshotResult`
+  with the active `engine` name. `LatchError` adds `recordingFailed`,
+  `recordingInProgress`, and `notRecording`.
+
+### Kernel
+
+- `recordStart` and `recordStop` record a window (or a cropped catalog
+  element) to an `.mp4` under the app's Latch logs directory through an
+  off-main `AVAssetWriter`. On macOS, capture runs through
+  `ScreenCaptureKit` scoped to `SCShareableContent.currentProcess`, which
+  needs no Screen Recording permission and requires an on-screen window on
+  an awake display. On iOS Simulator, a timer samples
+  `drawHierarchy(afterScreenUpdates: false)`. Options accept `fps` (1–60,
+  default 30), `scale` (0.25–4, default backing scale), and `codec`
+  (`h264` or `hevc`), aligned to even pixel dimensions. Stopping holds the
+  final frame so static windows keep their duration. `cli/latch.sh`
+  exposes `record start <window> [id]`, `record stop`, and
+  `record <window> [id] --duration <seconds>` with `INT`/`TERM`/`EXIT`
+  cleanup. `LatchOpsProviding.recordStart` and `recordStop` default to
+  refusing with `actionUnavailable`.
+- macOS `screenshot` switches from `cacheDisplay` to `ScreenCaptureKit`
+  (`SCShareableContent.currentProcess`), so Liquid Glass, vibrancy, and
+  Metal layers appear in captures with no Screen Recording permission.
+  Framing, PNG encoding, and disk writes run off the main actor on both
+  macOS and iOS, and filenames use collision-free timestamps. Wire replies
+  include an optional `engine` field (`"screencapturekit"` on macOS,
+  `"uikit-drawhierarchy"` on iOS); `LatchOpsProviding.screenshotResult`
+  defaults to wrapping `screenshot(window:options:)`.
+- Unlabeled AX traversal catches Objective-C exceptions thrown by
+  misbehaving `NSObject` accessibility delegates through
+  `LatchObjCException` instead of crashing the host app.
+
+### LatchE2E
+
+- `LatchApp` adds `recordStart`, `recordStop`, `screenshotCapture`,
+  `dismiss`, and `unlabeledDump` (with `RecordCodec`, `ScreenshotCapture`,
+  `RecordStartInfo`, and `RecordInfo`).
+
+### Infrastructure
+
+- `DragFixture` folds into `examples/Gallery`, which launches in E2E as an
+  ad-hoc signed `.app` bundle cached by source stamp. Alert-sheet and live
+  capture/recording checks run as VM journeys (`CaptureAndAlertJourneyTests`),
+  and unit tests park their off-screen windows past AppKit frame clamping
+  so `just test` stays desk-safe.
+
 ## 1.0.0 — 2026-12-17
 
 ### Platforms
