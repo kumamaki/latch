@@ -4,6 +4,8 @@ All notable changes to Latch live here.
 
 ## Unreleased
 
+## 2.0.0 — 2026-12-31
+
 ### Breaking
 
 - `LatchScreenshot.capture(...)` overloads are now `async throws`, and

@@ -185,7 +185,7 @@ screenshot, `render`, `recordStart`, and `recordStop`, and nothing else.
    SwiftPM:
 
    ```swift
-   .package(url: "https://github.com/kumamaki/latch", from: "1.0.0")
+   .package(url: "https://github.com/kumamaki/latch", from: "2.0.0")
    // target dependency:
    .product(name: "Latch", package: "Latch")
    ```
@@ -387,7 +387,7 @@ so the journeys can run from any Mac.
 `just ship` is USER-only. It pushes `main`, waits for green CI, stamps,
 tags `vX.Y.Z`, and creates the GitHub Release.
 
-Status: 1.0. The kernel covers the catalog, the DEBUG socket, the CLI,
+Status: 2.0. The kernel covers the catalog, the DEBUG socket, the CLI,
 and the skills. See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
